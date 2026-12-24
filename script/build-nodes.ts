@@ -28,12 +28,20 @@ export const BUILD_NODES: BuildNode[] = [
     args: ["run", "build:senpi-plugin:stage"],
     deps: ["ast-grep-mcp", "lsp-daemon", "codex-plugin"],
   },
+  // V2 port (task 18): entry points retargeted from the removed V1-line sources
+  // (src/index.ts, src/tui.ts, src/cli/index.ts) to the V2 plugin entries.
+  // The V1 CLI nodes ("cli", "cli-node") are dropped: the `omo` CLI is a thin wrapper
+  // around omo-native and was never part of the port scope. Full retarget
+  // (package.json exports, installer) is finalized in task 22.
+  // @opencode/client is bundled into the output: OpenCode's local-directory plugin loader
+  // only provides the host SDK (@opencode/plugin, @opencode/plugin/tui, zod) and cannot
+  // resolve @opencode/client from the plugin directory's node_modules.
   {
     id: "index",
     command: "bun",
     args: [
       "build",
-      "packages/omo-opencode/src/index.ts",
+      "packages/omo-opencode/src/v2/index.ts",
       "--outdir",
       "dist",
       "--target",
@@ -42,6 +50,10 @@ export const BUILD_NODES: BuildNode[] = [
       "esm",
       "--external",
       "zod",
+      "--external",
+      "@opencode/plugin",
+      "--external",
+      "@opencode/plugin/tui",
     ],
     deps: [],
   },
@@ -50,7 +62,7 @@ export const BUILD_NODES: BuildNode[] = [
     command: "bun",
     args: [
       "build",
-      "packages/omo-opencode/src/tui.ts",
+      "packages/omo-opencode/src/v2/tui-entry.ts",
       "--outdir",
       "dist",
       "--target",
@@ -58,28 +70,18 @@ export const BUILD_NODES: BuildNode[] = [
       "--format",
       "esm",
       ...OPENTUI_EXTERNALS.flatMap((name) => ["--external", name]),
+      "--external",
+      "zod",
+      "--external",
+      "@opencode/plugin",
+      "--external",
+      "@opencode/plugin/tui",
     ],
     deps: [],
   },
   { id: "shared-skills-assets", command: "bun", args: ["run", "build:shared-skills-assets"], deps: ["index"] },
   { id: "node-require-shim", command: "bun", args: ["run", "build:node-require-shim"], deps: ["index"] },
   { id: "declarations", command: "tsc", args: ["--emitDeclarationOnly"], deps: [] },
-  {
-    id: "cli",
-    command: "bun",
-    args: [
-      "build",
-      "packages/omo-opencode/src/cli/index.ts",
-      "--outdir",
-      "dist/cli",
-      "--target",
-      "bun",
-      "--format",
-      "esm",
-    ],
-    deps: [],
-  },
-  { id: "cli-node", command: "bun", args: ["run", "build:cli-node"], deps: [] },
   { id: "codex-install", command: "bun", args: ["run", "build:codex-install"], deps: [] },
   { id: "schema", command: "bun", args: ["run", "build:schema"], deps: [] },
   { id: "omo-schema", command: "bun", args: ["run", "build:omo-schema"], deps: [] },

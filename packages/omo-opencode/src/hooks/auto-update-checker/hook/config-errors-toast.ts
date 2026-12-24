@@ -1,13 +1,23 @@
-import type { PluginInput } from "@opencode-ai/plugin"
+import type { PluginInput } from "../../../shared/opencode-context"
 import { getConfigLoadErrors, clearConfigLoadErrors } from "../../../shared/config-errors"
 import { log } from "../../../shared/logger"
 import { ignoreToastError } from "./ignore-toast-error"
+
+/** V2 server clients expose no TUI RPC; probe the legacy shape without assuming it exists. */
+type TuiToastClient = {
+  tui?: {
+    showToast?: (input: Record<string, unknown>) => Promise<unknown>
+  }
+}
 
 export async function showConfigErrorsIfAny(ctx: PluginInput): Promise<void> {
   const errors = getConfigLoadErrors()
   if (errors.length === 0) return
 
-  if (typeof ctx.client?.tui?.showToast !== "function") {
+  const clientWithTui = ctx.client as unknown as TuiToastClient
+  const tui = clientWithTui.tui
+  if (!tui || typeof tui.showToast !== "function") {
+    log("[auto-update-checker] TUI toast unavailable; config load errors suppressed")
     clearConfigLoadErrors()
     return
   }
@@ -15,7 +25,7 @@ export async function showConfigErrorsIfAny(ctx: PluginInput): Promise<void> {
   const errorMessages = errors
     .map((error: { path: string; error: string }) => `${error.path}: ${error.error}`)
     .join("\n")
-  await ctx.client.tui
+  await tui
     .showToast({
       body: {
         title: "Config Load Error",

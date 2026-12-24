@@ -1,111 +1,174 @@
-[English](README.md) | [简体中文](README.zh-cn.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-br.md) | [Italiano](README.it.md)
+# omo-v2 — Oh My OpenCode, ported to OpenCode V2
 
-> [!NOTE]
-> **OmO 5.0: OmO ❤️ Pi**
-> Install it with `curl -fsSL https://get.omo.dev/install.sh | bash`. Memory system, CodeMode, Anthropic subscriptions, all covered.
-> [![OmO Herdr DAG - live OmO workflow DAGs in a Herdr side pane](./.github/assets/omo-herdr-dag.png)](https://github.com/jc01rho/omo-herdr-dag)
-> *Just type "mass ulw" with your prompt - now you are the master of graph engineering. Multi-model ultracode, together with a better memory system. (The right panel is [omo-herdr-dag](https://github.com/jc01rho/omo-herdr-dag).)*
+> **Fork of [code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent)** — base `d1317056` (tag `v5.1.4`), **synced to upstream `83f759f4eb` (v5.1.188)** with the V2 port preserved on top (2026-12-24).
+> Licensed under the [Sustainable Use License 1.0](./LICENSE.md) — maintained as an internal-use port for [zrouter](https://zrouter.dev) tooling.
+> Upstream README, history, and all notices are preserved in the upstream repository and in this fork's git history (see [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) and [docs/provenance.md](./docs/provenance.md)).
 
-> [!TIP]
-> Be with us!
->
-> | [<img alt="Discord link" src="https://img.shields.io/discord/1452487457085063218?color=5865F2&label=discord&labelColor=black&logo=discord&logoColor=white&style=flat-square" width="156px" />](https://discord.gg/PUwSMR9XNk) | Join our [Discord community](https://discord.gg/PUwSMR9XNk) to connect with contributors and fellow OmO users. |
-> | :-----| :----- |
-> | [<img alt="X link" src="https://img.shields.io/badge/Follow-%40justsisyphus-00CED1?style=flat-square&logo=x&labelColor=black" width="156px" />](https://x.com/justsisyphus) | Updates for OmO used to be posted on my X account. <br /> Since it was mistakenly suspended, [@justsisyphus](https://x.com/justsisyphus) now posts updates on my behalf. |
-> | [<img alt="GitHub Follow" src="https://img.shields.io/github/followers/code-yeongyu?style=flat-square&logo=github&labelColor=black&color=24292f" width="156px" />](https://github.com/code-yeongyu) | Follow [@code-yeongyu](https://github.com/code-yeongyu) on GitHub for more projects. |
+This repository ports the **OMC plugin** (`packages/omo-opencode`) from the OpenCode V1 plugin
+contract (`@opencode-ai/plugin` 1.18.x) to the **official OpenCode V2 plugin API**:
 
-<!-- <CENTERED SECTION FOR GITHUB DISPLAY> -->
+- `@opencode/plugin@2.0.20` (exact, pinned — `Plugin.define`, `ctx.*` domains, TUI Context)
+- `@opencode/client@2.0.20` (exact, pinned — `OpenCode.make`, `Service`)
+- `@opencode/cli@2.0.20` (exact, pinned — the host used for all verification)
 
-<div align="center">
+The fork's plugin runtime is **V2-only**: the V1-line plugin source (2,493 files) was removed after
+the port was complete (task 18), and the 2026-12-24 upstream sync kept those deletions (1,563
+upstream-modified V1-line paths stayed deleted). Harness-neutral modules that current code and the
+audit tooling consume (`cli/service-auth`, `cli/account-keys`, the `cli/cli-program` closure for
+`script/sdk-parity`, shared helpers, delegate-task category data) were restored from upstream at
+their current versions — none import `@opencode-ai/*`. The upstream V1 implementation remains
+available at the upstream repository and in this fork's git history.
 
-<a href="https://omo.dev"><img src="./.github/assets/omo-icon-light.svg" alt="OmO" width="200" /></a>
+## Status
 
-# OmO
+| Area | State |
+| --- | --- |
+| Plugin server entry (`Plugin.define` + RPC `omo.*`) | Ported, runtime-verified |
+| Tools (glob/grep) + hooks | Ported, runtime-verified |
+| Client migration (`@opencode-ai/sdk` → `@opencode/client`) | Ported, runtime-verified |
+| Agents (10 OMC agents + subagent dispatch) | Ported, runtime-verified |
+| Orchestration (background tasks, continuation, todos) | Ported, runtime-verified |
+| MCP injection + skills resolution + config migration | Ported, runtime-verified |
+| TUI binding layer (sidebar, btw-side, native nudge) | Ported (real-terminal render = post-cutover observation item) |
+| Static gates (zero `@opencode-ai/*`, strict TS, pinned deps) | Green |
+| Upstream sync v5.1.4 → v5.1.188 (28,881 commits, 15,665 paths) | Transported — merge `497a957ac1` + fix `9988f5a485`, gates + typecheck + build green — [docs/v2-upstream-sync-plan.md](./docs/v2-upstream-sync-plan.md) |
+| Core packages + retained plugin dirs at upstream's current state | Yes (203 retained files upgraded where closure-safe) |
+| Runtime parity matrix | 19 PASS + 5 PASS* (documented limitations) — [docs/parity-matrix.md](./docs/parity-matrix.md) |
+| Wave P backlog (config-migration fields, orchestration per-fix audit, I3 prompt builders) | Documented — [docs/v2-upstream-wave-p-audit.md](./docs/v2-upstream-wave-p-audit.md) |
 
-**Your tool for real work. But it's an agent.**
+See [docs/parity-matrix.md](./docs/parity-matrix.md) for the full per-feature matrix with evidence.
 
-[![GitHub Release](https://img.shields.io/github/v/release/code-yeongyu/oh-my-openagent?color=369eff&labelColor=black&logo=github&style=flat-square)](https://github.com/code-yeongyu/oh-my-openagent/releases)
-[![downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fomo.dev%2Fapi%2Fdownloads&style=flat-square)](https://omo.dev)
-[![GitHub Contributors](https://img.shields.io/github/contributors/code-yeongyu/oh-my-openagent?color=c4f042&labelColor=black&style=flat-square)](https://github.com/code-yeongyu/oh-my-openagent/graphs/contributors)
-[![GitHub Stars](https://img.shields.io/github/stars/code-yeongyu/oh-my-openagent?color=ffcb47&labelColor=black&style=flat-square)](https://github.com/code-yeongyu/oh-my-openagent/stargazers)
-[![License](https://img.shields.io/badge/license-SUL--1.0-white?labelColor=black&style=flat-square)](https://github.com/code-yeongyu/oh-my-openagent/blob/dev/LICENSE.md)
-[![Docs](https://img.shields.io/badge/docs-omo.dev-369eff?labelColor=black&logo=readthedocs&logoColor=white&style=flat-square)](https://omo.dev/docs)
+## Architecture
 
+The port lives in `packages/omo-opencode/src/v2/`:
 
-</div>
+| Module | Responsibility |
+| --- | --- |
+| `index.ts` | `Plugin.define({ id: "oh-my-openagent", setup(ctx) })` — server entry; wires all domains, composite cleanup |
+| `tui-entry.ts` | TUI half (`id: "oh-my-openagent:tui"`) — resolved via package exports `./tui` (Host Entrypoints) |
+| `tools.ts` | `glob` / `grep` tools (native reimplementation) + 4 hooks (`ctx.tool/session/shell.hook`) + `omo.tools` RPC |
+| `client.ts` / `client-events.ts` | `OpenCode.make` / `Service.discover-ensure-stop` + V1→V2 event-name mapping |
+| `agents.ts` | 10 OMC agent definitions (`system` field, `mode`, permissions) + `omo.agents` RPC (list/get/dispatch) |
+| `orchestration.ts` | Background task manager (spawn/collect/cancel) + todo continuation + `omo.orch` RPC |
+| `mcp.ts` / `skills.ts` | MCP server injection (`ctx.mcp.transform`) + skills-location fallback + `omo.mcp` / `omo.skill` RPC |
+| `config-migration.ts` | Config migration dry-run: 19-group V1→V2 field mapping report (`omo.config` RPC, `report`/`preview`) — never writes config files |
+| `tui/` | TUI binding layer: `btw.ts`, `sidebar.ts` (slot `sidebar.content`), `session.ts`, `render.ts`, `native-nudge.ts` |
 
-<!-- </CENTERED SECTION FOR GITHUB DISPLAY> -->
+Supporting modules kept in place (clean of `@opencode-ai/*`): `src/config-migration/`
+(exported to `omo-senpi` via package exports), `src/shared/` (plus the `shared/index.ts`
+compatibility barrel re-exporting upstream-imported members), `src/cli/doctor`,
+`src/features/tui-sidebar`, and the restored harness-neutral closures listed in
+[docs/v2-upstream-sync-plan.md](./docs/v2-upstream-sync-plan.md).
 
-OmO is one `omo` command that turns your tokens into finished work: research across ten thousand sources, a deck people actually get, backends, frontends, code. It runs on senpi, our fork of [pi](https://github.com/badlogic/pi-mono), with everything below built in.
+## Installation (local)
 
-## Install
+This fork is **not published to npm** — the plugin is installed **locally** from this repository
+and loaded by the OpenCode V2 host directly from the built `dist/` artifacts.
+
+Requirements: [Bun](https://bun.sh) 1.3.x, an OpenCode V2 host (`@opencode/cli@2.0.20` line is the
+verified baseline).
+
+### 1. Clone and build
 
 ```bash
-curl -fsSL https://get.omo.dev/install.sh | bash
-omo
+git clone <this-repo> omo-v2
+cd omo-v2
+bun install
+bun run build          # emits dist/index.js, dist/tui-entry.js, dist/oh-my-opencode.schema.json
 ```
 
-On Windows, in PowerShell: `irm https://get.omo.dev/install.ps1 | iex`. The script installs the native `omo` binary for your OS and CPU into `~/.local/bin`, checks it against the release checksums, and falls back to GitHub Releases when the mirror is unreachable. Add `-s -- beta` (or a version such as `-s -- 5.1.1`) after `bash` to pick another channel. Windows CMD, fixing your `PATH`, updating and uninstalling are covered at [omo.dev/docs/install](https://omo.dev/docs/install).
+### 2. Register the plugin in the OpenCode V2 config
 
-Prefer a package manager? `bun add -g --trust omo-ai` (or `npm i -g omo-ai`) installs the same OmO. The package is `omo-ai`; the unrelated `omo` package on npm is someone else's.
+Point the V2 `plugins` array at the **absolute path of this repository root** (the host resolves
+the server entry from `exports["."]/import` → `dist/index.js`, and the TUI entry from
+`exports["./tui"]` → `dist/tui-entry.js`):
 
-Open your project, run `omo`, describe the job. That's the whole setup.
+```json
+{
+  "plugins": ["C:/absolute/path/to/omo-v2"]
+}
+```
 
-In a session, `/thinking <level>` sets how hard the model thinks (`/thinking` alone opens a picker), `Shift+Tab` cycles through the levels, and `/efforts <level>` sets the reasoning effort directly on models with effort grades. To pick up earlier work, `/resume` (or `/sessions`) opens your past sessions; from the shell, `omo -c` continues the last one and `omo -r` opens the picker. `/help` lists everything else.
+Config file locations (first match wins, later layers merge):
 
-Coming from the OpenCode edition or LazyCodex? Run `omo setup` once. It carries your provider keys, custom providers, MCP servers, skills and model picks across. `omo doctor` then shows which task categories your providers can run and what the old install left behind, and `omo doctor --models` shows which model each category and agent runs and in what order (keep one out everywhere with [`exclude_models`](docs/reference/omo-json.md#exclude_models-native-harness)). The full walkthrough is [Migrating from OpenCode](docs/guide/migrating-from-opencode.md).
+| Platform | Path |
+| --- | --- |
+| Windows | `%USERPROFILE%\.config\opencode\opencode.json` |
+| Linux / macOS | `~/.config/opencode/opencode.json` |
+| Custom | `OPENCODE_CONFIG_DIR` (layered on top of the global config) |
 
-To update, run the install line again (a package-manager install updates with `omo update`). `rm ~/.local/bin/omo` removes the binary install; `bun remove -g omo-ai` (or `npm uninstall -g omo-ai`) removes the package install.
+Never point `plugins` at `dist/` or a single file — the entry must be the package root so both
+exports resolve.
 
-## Why OmO
+### 3. (Optional) Server authentication
 
-**ultrawork.** Skip the study. If a task feels hard, add `ultrawork` (or `ulw`) to your prompt. The agent reads the codebase before touching a line, plans, proves each step before moving on, checks the result on the real surface, and stops when it's done.
+If you run `opencode serve` with a password, the plugin's client and tmux panes read the V2 auth
+env var — set it in the same shell as the host:
 
-**Hundreds of agents, one keyword.** Type `mass ulw` and the whole job becomes a graph of agents: deep research over thousands of sources, a full machine-learning pipeline, a migration nobody wants to do. Each part runs on the model that fits it, in parallel, and gets checked before anything is called done.
+```bash
+OPENCODE_PASSWORD=secret opencode serve
+```
 
-**Kibitzer. Your agent doesn't forget you, or your work.** Memory lives in a git repository of markdown files. A small, cheap model sits beside the expensive main agent, reads what you've done before, and nudges the main agent before it repeats a mistake. You stop re-explaining yourself.
+The legacy `OPENCODE_SERVER_PASSWORD` is accepted as a fallback; the username is fixed to
+`opencode` (V2 dropped `OPENCODE_SERVER_USERNAME` — it is neither read nor forwarded).
 
-**Mix models without thinking about it.** Use the frontier models you love together with the cheap ones. Just sign in: `/login` covers Claude, ChatGPT, Kimi and GLM subscriptions. Every model ships with a system prompt tuned for it, so you never pick the wrong one.
+### 4. Update
 
-**High-quality skills, only the ones you need.** Your model is smart, but it still doesn't know a lot about solving real-world problems. OmO ships the missing knowledge as skills, browser use included, and loads only what the task needs.
+The plugin loads from `dist/` at host startup, so updating is a rebuild + host restart:
 
-**Everything else is crafted.** Independent tool calls run together in one small program, so twenty reads are one round trip. Malformed tool arguments are repaired before they run. Waiting on a build or a deploy is a subscription, not polling. Long work keeps a record of what was checked, so a restarted session picks up where it stopped. Config, skills and prompts reload live.
+```bash
+git pull
+bun install
+bun run build
+# restart the running opencode process (TUI or serve)
+```
 
-## Configuration
+### Notes
 
-Opinionated defaults, adjustable if you insist. Your settings live in `~/.omo/omo.jsonc`, and a project can add its own `.omo/omo.jsonc`; the closest file wins. Every key is in the [configuration reference](docs/reference/configuration.md).
+- Do **not** install via `bun add -g omo-ai` / `npm i -g omo-ai` or `get.omo.dev` — those install
+  the upstream native product, not this V2 plugin port.
+- If both the legacy `tui.json` and V2 `cli.json` exist, V2 uses `cli.json`; `omo doctor` reports
+  the shape (see [docs/v2-migration-audit.md](./docs/v2-migration-audit.md) Wave 3).
 
-## Docs
+Companion stack used with this port (not vendored here):
 
-- [omo.dev/docs](https://omo.dev/docs)
-- [Migrating from OpenCode](docs/guide/migrating-from-opencode.md)
-- [Configuration reference](docs/reference/configuration.md)
-- [Features](docs/reference/features.md)
-- [Computer use](docs/guide/computer-use.md) (experimental)
-- [Ultrawork Manifesto](docs/manifesto.md)
+- **DCP** — `@tarquinen/opencode-dcp@3.2.0` (dual V1/V2 adapter, loads natively on V2)
+- **tokenscope** — upstream PR #50 (`feat/opencode-v2-support`, 2.0.0) build; npm `@latest` resolves
+  the V1-only 1.8.1, so reference a local build with a root `index.js` wrapper
 
-## Reporting a bug
+## Verification
 
-The fastest way to report a bug is `/bug` inside a session (available in the omo app). It lists what it includes and lets you see the exact report before you send it, then sends it to the OmO team: the recent engine log, your environment and config with secrets blanked, the session transcript, and identity lines - your device name and, when telemetry is on, an install id and a session hash, plus your account details (email, name, account, user and device ids, plan, device name) when you report from the desktop app, so we can reply. Everything but the identity lines goes through the upload redactor. GitHub issues stay open for anyone who cannot use the in-app report.
+```bash
+bun run check:copy        # copy gate: no em dashes in product copy, suppression reasons
+bun run gate:v1-imports   # zero @opencode-ai/* imports across packages/
+bun run gate:deps         # @opencode/* pinned at exactly 2.0.20, no @opencode-ai/*
+bun run gate:any          # no `: any` on the port surface
+bun run typecheck         # bun check root + script + all packages (0 errors after the 5.1.188 sync)
+bun test --timeout 20000  # suite (see docs/parity-matrix.md for known pre-existing exceptions)
+```
 
-## Reviews
+Known pre-existing (out of migration scope, documented in the sync plan and task-18 evidence):
+Windows symlink-EPERM test failures (omo-config-core, rules-engine, agents-md-core, omo-native
+doctor fixtures, utils, omo-senpi guards), the upstream-inherited `model-core` snapshot-backed test
+(fails on upstream dev too), and 475 `: any` matches in non-port packages (vendored upstreams).
 
-> "It made me cancel my Cursor subscription. Unbelievable things are happening in the open source community." - [Arthur Guiot](https://x.com/arthur_guiot/status/2008736347092382053?s=20)
+## Documentation
 
-> "If Claude Code does in 7 days what a human does in 3 months, OmO does it in 1 hour." <br/>- B, Quant Researcher
+| Doc | Contents |
+| --- | --- |
+| [docs/provenance.md](./docs/provenance.md) | Upstream commit/tag, SUL-1.0 verdict, toolchain pins |
+| [docs/v2-api-mapping.md](./docs/v2-api-mapping.md) | Exhaustive V1→V2 API inventory (137-row mapping, gap table, TUI verdict) |
+| [docs/parity-matrix.md](./docs/parity-matrix.md) | Runtime parity matrix, per-feature evidence |
+| [docs/cutover-runbook.md](./docs/cutover-runbook.md) | Cutover rehearsal, offline rollback drill, runbook |
+| [docs/v2-isolation.md](./docs/v2-isolation.md) | Isolated V2 test harness (env vars, proof) |
+| [docs/v2-config-normalization.md](./docs/v2-config-normalization.md) | V1 config → V2 in-memory normalization (no rewrite) |
+| [docs/mcp-router-v2-addendum.md](./docs/mcp-router-v2-addendum.md) | MCP Router compatibility verification |
+| [docs/v2-migration-audit.md](./docs/v2-migration-audit.md) | V2 migration audit + wave plan (auth env, config mapping, permissions) |
+| [docs/v2-upstream-sync-plan.md](./docs/v2-upstream-sync-plan.md) | 5.1.188 upstream sync: measured delta, conflict policy, Wave M execution record |
+| [docs/v2-upstream-wave-p-audit.md](./docs/v2-upstream-wave-p-audit.md) | Upstream-delta verdicts per v2-covered area + ordered Wave P backlog |
 
-> "You guys should pull this into core and recruit him. Seriously. It's really, really, really good." <br/>- Henning Kilset
+## License
 
-## Author's Note
-
-When I have to take the wheel back from an agent, that isn't teamwork. The system failed. OmO is built on that idea. You say what you want; the agent researches, plans, writes code you couldn't tell from a senior engineer's, verifies it, and keeps going until it's finished. It spends tokens when they buy real speed and routes the easy parts to cheap models.
-
-I'm this project's most obsessive user. Which model has the sharpest logic? Who writes the best prose? What did everyone else ship this week? OmO is where those answers land. Have a better way? PRs welcome.
-
-The goal is an agent you stop noticing. You flip the switch, the light turns on. The long version is the [Ultrawork Manifesto](docs/manifesto.md).
-
-No affiliation with any project or model mentioned. The Ultragoal and UltraQA ideas come from [oh-my-codex](https://github.com/Yeachan-Heo/oh-my-codex), reimplemented from concept for OmO.
-
-## Loved by professionals at
-
-[Indent](https://indentcorp.com), makers of Spray (influencer marketing solution), vovushop (cross-border commerce platform) and vreview (AI commerce review marketing solution). [Google](https://google.com). [Microsoft](https://microsoft.com). [Vercel](https://vercel.com). [ELESTYLE](https://elestyle.jp), makers of elepay (multi-mobile payment gateway) and OneQR (mobile application SaaS for cashless solutions). [Deepgram](https://deepgram.com).
+[Sustainable Use License 1.0](./LICENSE.md) — internal business use. This fork does not modify,
+remove, or obscure any licensing notices; see [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)
+for redistributed components. Do not redistribute commercially.

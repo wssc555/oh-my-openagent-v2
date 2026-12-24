@@ -7,8 +7,8 @@ interface AgentListItem {
 }
 
 export interface RunAgentListClient {
-  readonly app: {
-    readonly agents: () => Promise<unknown>
+  readonly agent: {
+    readonly list: () => Promise<unknown>
   }
 }
 
@@ -22,7 +22,7 @@ export async function resolveRunnableRunAgent(
   config: RunAgentDisplayNameConfig = {},
 ): Promise<string> {
   try {
-    const agentsRes = await client.app.agents()
+    const agentsRes = await client.agent.list()
     const agents = normalizeSDKResponse(agentsRes, [] as readonly AgentListItem[], {
       preferResponseOnMissingData: true,
     })

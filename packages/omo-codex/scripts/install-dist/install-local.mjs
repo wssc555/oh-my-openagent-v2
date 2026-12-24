@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// omo-codex-install:ed45ebbb87ab18bf1aaf40ec73964ac0adc6b4cf2b0f6a3fb55505b87bbf8885:a1819e0b53763e9047c5ff25d5eb1a4075bebb76fd00c2b046eb8543b4fbcf97
+// omo-codex-install:34031d80a3ea2f72b172e842b8c88dd9537d36682b7df7725ac0bbf2957779df:c0b2c3f7bf0b6871131f45eec03d6da941e720bbda1dfd01c7c12f880992b053
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -6424,28 +6424,31 @@ var init_fallback_models = __esm(() => {
 function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-var OmoAgentModelEntrySchema, PermissionValueSchema, BashPermissionSchema, OmoAgentPermissionSchema, OmoAgentDefInputSchema, OmoAgentDefSchema, OmoAgentsConfigSchema;
+var OmoAgentModelEntrySchema, OmoAgentPermissionEffectSchema, OmoAgentPermissionRuleSchema, OmoAgentLegacyPermissionSchema, OmoAgentPermissionsSchema, OmoAgentDefInputSchema, OmoAgentDefSchema, OmoAgentsConfigSchema;
 var init_agent = __esm(() => {
   init_zod();
   init_fallback_models();
   init_model_ref();
   OmoAgentModelEntrySchema = union([string2(), OmoFallbackModelObjectSchema]);
-  PermissionValueSchema = _enum(["ask", "allow", "deny"]);
-  BashPermissionSchema = union([PermissionValueSchema, record(string2(), PermissionValueSchema)]);
-  OmoAgentPermissionSchema = object({
-    edit: PermissionValueSchema.optional(),
-    bash: BashPermissionSchema.optional(),
-    webfetch: PermissionValueSchema.optional(),
-    task: PermissionValueSchema.optional(),
-    doom_loop: PermissionValueSchema.optional(),
-    external_directory: PermissionValueSchema.optional()
-  }).catchall(PermissionValueSchema.optional());
+  OmoAgentPermissionEffectSchema = _enum(["allow", "deny", "ask"]);
+  OmoAgentPermissionRuleSchema = object({
+    action: string2(),
+    resource: string2(),
+    effect: OmoAgentPermissionEffectSchema
+  });
+  OmoAgentLegacyPermissionSchema = record(string2(), union([
+    OmoAgentPermissionEffectSchema,
+    record(string2(), OmoAgentPermissionEffectSchema)
+  ]));
+  OmoAgentPermissionsSchema = array(OmoAgentPermissionRuleSchema);
   OmoAgentDefInputSchema = object({
     description: string2().optional(),
     prompt: string2().optional(),
     model: string2().optional(),
     models: array(OmoAgentModelEntrySchema).optional(),
     models_distribution: _enum(["sequential", "round_robin"]).optional(),
+    permission: OmoAgentLegacyPermissionSchema.optional(),
+    permissions: OmoAgentPermissionsSchema.optional(),
     reasoning: OmoReasoningSchema.optional(),
     variant: string2().optional(),
     reasoningEffort: OmoReasoningEffortSchema.optional(),
@@ -6458,7 +6461,6 @@ var init_agent = __esm(() => {
     max_turns: number2().int().nonnegative().optional(),
     temperature: number2().min(0).max(2).optional(),
     disable: boolean2().optional(),
-    permission: OmoAgentPermissionSchema.optional(),
     prompt_append: string2().optional()
   }).strict();
   OmoAgentDefSchema = preprocess((value) => isRecord3(value) ? normalizeLegacyModelFields(value) : value, OmoAgentDefInputSchema);
@@ -7624,8 +7626,9 @@ __export(exports_eager, {
   OMO_CONFIG_LEGACY_HARNESS_IDS: () => OMO_CONFIG_LEGACY_HARNESS_IDS,
   OMO_MEMORY_AGREEMENTS_DEFAULTS: () => OMO_MEMORY_AGREEMENTS_DEFAULTS,
   OmoAgentDefSchema: () => OmoAgentDefSchema,
+  OmoAgentLegacyPermissionSchema: () => OmoAgentLegacyPermissionSchema,
   OmoAgentModelEntrySchema: () => OmoAgentModelEntrySchema,
-  OmoAgentPermissionSchema: () => OmoAgentPermissionSchema,
+  OmoAgentPermissionsSchema: () => OmoAgentPermissionsSchema,
   OmoAgentsConfigSchema: () => OmoAgentsConfigSchema,
   OmoCategoriesConfigSchema: () => OmoCategoriesConfigSchema,
   OmoCategoryConfigObjectSchema: () => OmoCategoryConfigObjectSchema,

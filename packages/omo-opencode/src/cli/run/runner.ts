@@ -103,29 +103,32 @@ export async function run(options: RunOptions): Promise<number> {
         abortController,
         verbose: options.verbose ?? false,
       }
-      const events = await client.event.subscribe({ query: { directory } })
+      const events = client.event.subscribe({ signal: abortController.signal })
       const eventState = createEventState()
       eventState.agentColorsByName = await loadAgentProfileColors(client)
-      const eventProcessor = processEvents(ctx, events.stream, eventState).catch(() => {})
+      const eventProcessor = processEvents(ctx, events, eventState).catch(() => {})
+
+      // V2 has no per-prompt agent/model/tools fields: select the agent and
+      // model through session state, and disable the question tool via the
+      // session permission rule set at creation time.
+      await client.session.switchAgent({ sessionID, agent: runnableAgent })
+      if (resolvedModel) {
+        await client.session.switchModel({
+          sessionID,
+          model: { id: resolvedModel.modelID, providerID: resolvedModel.providerID },
+        })
+      }
 
       const promptResult = await dispatchInternalPrompt({
-        mode: "async",
+        mode: "sync",
         client,
         sessionID,
         source: "cli-run",
         settleMs: 0,
         queueBehavior: "defer",
         input: {
-          path: { id: sessionID },
-          body: {
-            agent: runnableAgent,
-            ...(resolvedModel ? { model: resolvedModel } : {}),
-            tools: {
-              question: false,
-            },
-            parts: [{ type: "text", text: message }],
-          },
-          query: { directory },
+          sessionID,
+          text: message,
         },
       })
       const promptMayHaveBeenAccepted =
@@ -133,14 +136,14 @@ export async function run(options: RunOptions): Promise<number> {
       if (promptResult.status === "failed") {
         if (promptMayHaveBeenAccepted) {
           if (options.verbose) {
-            console.error(pc.dim("promptAsync returned an ambiguous error after dispatch; continuing to poll session"))
+            console.error(pc.dim("prompt returned an ambiguous error after dispatch; continuing to poll session"))
           }
         } else {
           throw promptResult.error
         }
       }
       if (!promptMayHaveBeenAccepted && !isInternalPromptDispatchAccepted(promptResult)) {
-        throw new Error(`Session ${sessionID} is not idle; promptAsync skipped by gate: ${promptResult.status}`)
+        throw new Error(`Session ${sessionID} is not idle; prompt skipped by gate: ${promptResult.status}`)
       }
       await waitForPromptStart(ctx, eventState, abortController)
       const exitCode = await pollForCompletion(ctx, eventState, abortController, {

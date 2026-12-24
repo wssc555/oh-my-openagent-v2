@@ -1,10 +1,17 @@
-import type { PluginInput } from "@opencode-ai/plugin"
+import type { PluginInput } from "../../../shared/opencode-context"
 import { updateConnectedProvidersCache } from "../../../shared/connected-providers-cache"
 import { isModelCacheAvailable } from "../../../shared/model-availability"
 import { log } from "../../../shared/logger"
 import { ignoreToastError } from "./ignore-toast-error"
 
 const CACHE_UPDATE_TIMEOUT_MS = 10000
+
+/** V2 server clients expose no TUI RPC; probe the legacy shape without assuming it exists. */
+type TuiToastClient = {
+  tui?: {
+    showToast?: (input: Record<string, unknown>) => Promise<unknown>
+  }
+}
 
 export async function updateAndShowConnectedProvidersCacheStatus(ctx: PluginInput): Promise<void> {
   const hadCache = isModelCacheAvailable()
@@ -27,8 +34,10 @@ export async function updateAndShowConnectedProvidersCacheStatus(ctx: PluginInpu
     }
 
     if (!isModelCacheAvailable()) {
-      if (typeof ctx.client?.tui?.showToast === "function") {
-        await ctx.client.tui
+      const clientWithTui = ctx.client as unknown as TuiToastClient
+      const tui = clientWithTui.tui
+      if (tui && typeof tui.showToast === "function") {
+        await tui
           .showToast({
             body: {
               title: "Connected Providers Cache",
@@ -40,6 +49,8 @@ export async function updateAndShowConnectedProvidersCacheStatus(ctx: PluginInpu
           .catch(ignoreToastError)
 
         log("[auto-update-checker] Connected providers cache toast shown (creation failed)")
+      } else {
+        log("[auto-update-checker] TUI toast unavailable; connected providers cache failure not shown")
       }
     } else {
       log("[auto-update-checker] Connected providers cache created on first run")

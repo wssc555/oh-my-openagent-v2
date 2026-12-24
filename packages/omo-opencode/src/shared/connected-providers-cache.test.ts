@@ -1,6 +1,7 @@
 /// <reference types="bun-types" />
 
 import { describe, expect, test } from "bun:test"
+import type { ProviderInfo } from "@opencode/client"
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -37,8 +38,21 @@ function cleanupTestCacheContext(fakeUserCacheRoot: string): void {
   }
 }
 
+function provider(id: string, activation: ProviderInfo["activation"] = "enabled"): ProviderInfo {
+  return {
+    id,
+    name: id,
+    activation,
+    package: "test",
+  }
+}
+
+function providerList(data: ProviderInfo[]) {
+  return { data }
+}
+
 describe("updateConnectedProvidersCache", () => {
-  test("extracts models from provider.list().all response", async () => {
+  test("extracts connected providers from a V2 provider.list response", async () => {
     const { createConnectedProvidersCacheStore } = await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
@@ -46,31 +60,12 @@ describe("updateConnectedProvidersCache", () => {
       //#given
       const mockClient = {
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["openai", "anthropic"],
-              all: [
-                {
-                  id: "openai",
-                  name: "OpenAI",
-                  env: [],
-                  models: {
-                    "gpt-5.5": { id: "gpt-5.5", name: "GPT-5.5" },
-                    "gpt-5.4": { id: "gpt-5.4", name: "GPT-5.4" },
-                  },
-                },
-                {
-                  id: "anthropic",
-                  name: "Anthropic",
-                  env: [],
-                  models: {
-                    "claude-opus-4-7": { id: "claude-opus-4-7", name: "Claude Opus 4.7" },
-                    "claude-sonnet-4-6": { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
-                  },
-                },
-              ],
-            },
-          }),
+          list: async () =>
+            providerList([
+              provider("openai", "enabled"),
+              provider("anthropic", "auto"),
+              provider("disabled-provider", "disabled"),
+            ]),
         },
       }
 
@@ -78,25 +73,17 @@ describe("updateConnectedProvidersCache", () => {
       await testCacheStore.updateConnectedProvidersCache(mockClient)
 
       //#then
+      expect(testCacheStore.readConnectedProvidersCache()).toEqual(["openai", "anthropic"])
       const cache = testCacheStore.readProviderModelsCache()
       expect(cache).not.toBeNull()
       expect(cache!.connected).toEqual(["openai", "anthropic"])
-      expect(cache!.models).toEqual({
-        openai: [
-          { id: "gpt-5.5", name: "GPT-5.5" },
-          { id: "gpt-5.4", name: "GPT-5.4" },
-        ],
-        anthropic: [
-          { id: "claude-opus-4-7", name: "Claude Opus 4.7" },
-          { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
-        ],
-      })
+      expect(cache!.models).toEqual({})
     } finally {
       cleanupTestCacheContext(fakeUserCacheRoot)
     }
   })
 
-  test("preserves last-good providers and models when a refresh returns a narrower partial list", async () => {
+  test("preserves last-good providers when a refresh returns a narrower partial list", async () => {
     const { createConnectedProvidersCacheStore } = await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
@@ -104,44 +91,14 @@ describe("updateConnectedProvidersCache", () => {
       //#given - a previous complete provider snapshot includes the Sisyphus fallback provider
       await testCacheStore.updateConnectedProvidersCache({
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["google", "anthropic"],
-              all: [
-                {
-                  id: "google",
-                  models: {
-                    "gemini-3.1-pro": { id: "gemini-3.1-pro" },
-                  },
-                },
-                {
-                  id: "anthropic",
-                  models: {
-                    "claude-opus-4-7": { id: "claude-opus-4-7" },
-                  },
-                },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("google", "enabled"), provider("anthropic", "enabled")]),
         },
       })
 
       //#when - a transient cold-start refresh only reports one connected provider
       await testCacheStore.updateConnectedProvidersCache({
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["google"],
-              all: [
-                {
-                  id: "google",
-                  models: {
-                    "gemini-3.1-pro": { id: "gemini-3.1-pro" },
-                  },
-                },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("google", "enabled")]),
         },
       })
 
@@ -149,17 +106,14 @@ describe("updateConnectedProvidersCache", () => {
       expect(testCacheStore.readConnectedProvidersCache()).toEqual(["google", "anthropic"])
       expect(testCacheStore.readProviderModelsCache()).toMatchObject({
         connected: ["google", "anthropic"],
-        models: {
-          google: [{ id: "gemini-3.1-pro" }],
-          anthropic: [{ id: "claude-opus-4-7" }],
-        },
+        models: {},
       })
     } finally {
       cleanupTestCacheContext(fakeUserCacheRoot)
     }
   })
 
-  test("removes stale providers when a complete refresh confirms they are disconnected", async () => {
+  test("removes stale providers when a complete refresh marks them disabled", async () => {
     const { createConnectedProvidersCacheStore } = await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
@@ -167,50 +121,14 @@ describe("updateConnectedProvidersCache", () => {
       //#given - a previous complete provider snapshot includes two connected providers
       await testCacheStore.updateConnectedProvidersCache({
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["google", "anthropic"],
-              all: [
-                {
-                  id: "google",
-                  models: {
-                    "gemini-3.1-pro": { id: "gemini-3.1-pro" },
-                  },
-                },
-                {
-                  id: "anthropic",
-                  models: {
-                    "claude-opus-4-7": { id: "claude-opus-4-7" },
-                  },
-                },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("google", "enabled"), provider("anthropic", "enabled")]),
         },
       })
 
-      //#when - a later full provider list still knows anthropic but no longer marks it connected
+      //#when - a later full provider list reports anthropic as disabled
       await testCacheStore.updateConnectedProvidersCache({
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["google"],
-              all: [
-                {
-                  id: "google",
-                  models: {
-                    "gemini-3.1-pro": { id: "gemini-3.1-pro" },
-                  },
-                },
-                {
-                  id: "anthropic",
-                  models: {
-                    "claude-opus-4-7": { id: "claude-opus-4-7" },
-                  },
-                },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("google", "enabled"), provider("anthropic", "disabled")]),
         },
       })
 
@@ -218,16 +136,14 @@ describe("updateConnectedProvidersCache", () => {
       expect(testCacheStore.readConnectedProvidersCache()).toEqual(["google"])
       expect(testCacheStore.readProviderModelsCache()).toMatchObject({
         connected: ["google"],
-        models: {
-          google: [{ id: "gemini-3.1-pro" }],
-        },
+        models: {},
       })
     } finally {
       cleanupTestCacheContext(fakeUserCacheRoot)
     }
   })
 
-  test("clears connected providers when a complete refresh reports none connected", async () => {
+  test("clears connected providers when a complete refresh reports all disabled", async () => {
     const { createConnectedProvidersCacheStore } = await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
@@ -235,30 +151,14 @@ describe("updateConnectedProvidersCache", () => {
       //#given - a previous complete provider snapshot includes connected providers
       await testCacheStore.updateConnectedProvidersCache({
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["google", "anthropic"],
-              all: [
-                { id: "google", models: { "gemini-3.1-pro": { id: "gemini-3.1-pro" } } },
-                { id: "anthropic", models: { "claude-opus-4-7": { id: "claude-opus-4-7" } } },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("google", "enabled"), provider("anthropic", "enabled")]),
         },
       })
 
       //#when - a full provider list confirms neither provider is connected
       await testCacheStore.updateConnectedProvidersCache({
         provider: {
-          list: async () => ({
-            data: {
-              connected: [],
-              all: [
-                { id: "google", models: { "gemini-3.1-pro": { id: "gemini-3.1-pro" } } },
-                { id: "anthropic", models: { "claude-opus-4-7": { id: "claude-opus-4-7" } } },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("google", "disabled"), provider("anthropic", "disabled")]),
         },
       })
 
@@ -273,7 +173,7 @@ describe("updateConnectedProvidersCache", () => {
     }
   })
 
-  test("writes empty models when provider has no models", async () => {
+  test("writes empty models when compiling a fresh V2 provider list", async () => {
     const { createConnectedProvidersCacheStore } = await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
@@ -281,19 +181,7 @@ describe("updateConnectedProvidersCache", () => {
       //#given
       const mockClient = {
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["empty-provider"],
-              all: [
-                {
-                  id: "empty-provider",
-                  name: "Empty",
-                  env: [],
-                  models: {},
-                },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("empty-provider", "enabled")]),
         },
       }
 
@@ -309,52 +197,32 @@ describe("updateConnectedProvidersCache", () => {
     }
   })
 
-  test("clears stale models when a connected provider explicitly reports no models", async () => {
+  test("drops cached models for providers that are no longer connected", async () => {
     const { createConnectedProvidersCacheStore } = await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
     try {
-      //#given - a previous provider snapshot includes model metadata for a connected provider
+      //#given - a previous provider snapshot includes model metadata for two connected providers
+      testCacheStore.writeProviderModelsCache({
+        models: {
+          openai: [{ id: "gpt-5.5", name: "GPT-5.5" }],
+          anthropic: [{ id: "claude-opus-4-7", name: "Claude Opus 4.7" }],
+        },
+        connected: ["openai", "anthropic"],
+      })
+
+      //#when - a later refresh reports anthropic as disabled
       await testCacheStore.updateConnectedProvidersCache({
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["openai"],
-              all: [
-                {
-                  id: "openai",
-                  models: {
-                    "gpt-5.5": { id: "gpt-5.5" },
-                  },
-                },
-              ],
-            },
-          }),
+          list: async () => providerList([provider("openai", "enabled"), provider("anthropic", "disabled")]),
         },
       })
 
-      //#when - a later authoritative refresh reports the provider with an empty model list
-      await testCacheStore.updateConnectedProvidersCache({
-        provider: {
-          list: async () => ({
-            data: {
-              connected: ["openai"],
-              all: [
-                {
-                  id: "openai",
-                  models: {},
-                },
-              ],
-            },
-          }),
-        },
-      })
-
-      //#then - old models are not restored into the connected provider's cache entry
+      //#then - old models are not retained for the disconnected provider
       expect(testCacheStore.readProviderModelsCache()).toMatchObject({
         connected: ["openai"],
         models: {
-          openai: [],
+          openai: [{ id: "gpt-5.5", name: "GPT-5.5" }],
         },
       })
     } finally {
@@ -362,7 +230,7 @@ describe("updateConnectedProvidersCache", () => {
     }
   })
 
-  test("writes empty models when all field is missing", async () => {
+  test("writes empty models when the provider list is empty", async () => {
     const { createConnectedProvidersCacheStore } = await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
@@ -370,11 +238,7 @@ describe("updateConnectedProvidersCache", () => {
       //#given
       const mockClient = {
         provider: {
-          list: async () => ({
-            data: {
-              connected: ["openai"],
-            },
-          }),
+          list: async () => providerList([]),
         },
       }
 
@@ -385,6 +249,7 @@ describe("updateConnectedProvidersCache", () => {
       const cache = testCacheStore.readProviderModelsCache()
       expect(cache).not.toBeNull()
       expect(cache!.models).toEqual({})
+      expect(cache!.connected).toEqual([])
     } finally {
       cleanupTestCacheContext(fakeUserCacheRoot)
     }
@@ -421,19 +286,7 @@ describe("updateConnectedProvidersCache", () => {
 
     const mockClient = {
       provider: {
-        list: async () => ({
-          data: {
-            connected: ["openai"],
-            all: [
-              {
-                id: "openai",
-                models: {
-                  "gpt-5.4": { id: "gpt-5.4" },
-                },
-              },
-            ],
-          },
-        }),
+        list: async () => providerList([provider("openai", "enabled")]),
       },
     }
 
@@ -460,34 +313,23 @@ describe("updateConnectedProvidersCache", () => {
 
     try {
       //#given
-      const mockClient = {
-        provider: {
-          list: async () => ({
-            data: {
-              connected: ["openai"],
-              all: [
-                {
-                  id: "openai",
-                  models: {
-                    "gpt-5.4": {
-                      id: "gpt-5.4",
-                      name: "GPT-5.4",
-                      temperature: false,
-                      variants: {
-                        low: {},
-                        high: {},
-                      },
-                      limit: { output: 128000 },
-                    },
-                  },
-                },
-              ],
+      testCacheStore.writeProviderModelsCache({
+        models: {
+          openai: [
+            {
+              id: "gpt-5.4",
+              name: "GPT-5.4",
+              temperature: false,
+              variants: {
+                low: {},
+                high: {},
+              },
+              limit: { output: 128000 },
             },
-          }),
+          ],
         },
-      }
-
-      await testCacheStore.updateConnectedProvidersCache(mockClient)
+        connected: ["openai"],
+      })
       const cache = testCacheStore.readProviderModelsCache()
 
       //#when
@@ -509,36 +351,29 @@ describe("updateConnectedProvidersCache", () => {
     }
   })
 
-  test("keeps normalized fallback ids when raw metadata id is not a string", async () => {
+  test("carries forward cached model metadata for connected providers across refreshes", async () => {
     const { createConnectedProvidersCacheStore, findProviderModelMetadata } =
       await importFreshConnectedProvidersCacheModule()
     const { testCacheStore, fakeUserCacheRoot } = createTestCacheContext(createConnectedProvidersCacheStore)
 
     try {
-      const mockClient = {
-        provider: {
-          list: async () => ({
-            data: {
-              connected: ["openai"],
-              all: [
-                {
-                  id: "openai",
-                  models: {
-                    "o3-mini": {
-                      id: 123,
-                      name: "o3-mini",
-                    },
-                  },
-                },
-              ],
-            },
-          }),
+      //#given - existing metadata and a V2 provider list that carries no models
+      testCacheStore.writeProviderModelsCache({
+        models: {
+          openai: [{ id: "o3-mini", name: "o3-mini" }],
         },
-      }
+        connected: ["openai"],
+      })
 
-      await testCacheStore.updateConnectedProvidersCache(mockClient)
+      //#when
+      await testCacheStore.updateConnectedProvidersCache({
+        provider: {
+          list: async () => providerList([provider("openai", "enabled")]),
+        },
+      })
       const cache = testCacheStore.readProviderModelsCache()
 
+      //#then
       expect(cache?.models.openai).toEqual([{ id: "o3-mini", name: "o3-mini" }])
       expect(findProviderModelMetadata("openai", "o3-mini", cache)).toEqual({
         id: "o3-mini",

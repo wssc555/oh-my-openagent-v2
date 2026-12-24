@@ -1,4 +1,4 @@
-import type { OpencodeClient } from "@opencode-ai/sdk"
+import type { OpenCodeClient as OpencodeClient } from "@opencode/client"
 import { normalizeSDKResponse } from "../../shared"
 
 interface AgentProfile {
@@ -8,7 +8,7 @@ interface AgentProfile {
 
 export async function loadAgentProfileColors(client: OpencodeClient): Promise<Record<string, string>> {
   try {
-    const agentsRes = await client.app.agents()
+    const agentsRes = await client.agent.list()
     const agents = normalizeSDKResponse(agentsRes, [] as AgentProfile[], {
       preferResponseOnMissingData: true,
     })

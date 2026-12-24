@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from "node:fs"
-import { userHomeDir } from "@oh-my-opencode/utils/home-directory"
+import { homedir } from "node:os"
 import { join } from "node:path"
-import { getOpenCodeCacheDir, parseJsonc } from "../../../shared"
+import { getOpenCodeCacheDir } from "../../../shared/data-path"
+import { parseJsonc } from "../../../shared/jsonc-parser"
 import type { AvailableModelsInfo } from "./model-resolution-types"
 
 function getUserConfigDir(): string {
   const xdgConfig = process.env.XDG_CONFIG_HOME
   if (xdgConfig) return join(xdgConfig, "opencode")
-  return join(userHomeDir(), ".config", "opencode")
+  return join(homedir(), ".config", "opencode")
 }
 
 /**
@@ -19,7 +20,10 @@ function getUserConfigDir(): string {
  */
 function loadCustomProviderNames(): string[] {
   const configDir = getUserConfigDir()
-  const candidatePaths = [join(configDir, "opencode.json"), join(configDir, "opencode.jsonc")]
+  const candidatePaths = [
+    join(configDir, "opencode.json"),
+    join(configDir, "opencode.jsonc"),
+  ]
 
   for (const configPath of candidatePaths) {
     if (!existsSync(configPath)) continue

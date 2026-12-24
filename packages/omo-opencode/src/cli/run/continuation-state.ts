@@ -81,7 +81,13 @@ async function hasActiveBoulderContinuation(
     return false
   }
 
-  const sessionAgent = (await getLastAgentFromSession(sessionID, client)) ?? getSessionAgent(sessionID)
+  const sessionMessagesClient = {
+    session: {
+      messages: ({ path }: { path: { id: string } }) =>
+        client.message.list({ sessionID: path.id }),
+    },
+  }
+  const sessionAgent = (await getLastAgentFromSession(sessionID, sessionMessagesClient)) ?? getSessionAgent(sessionID)
   if (!sessionAgent) {
     return false
   }

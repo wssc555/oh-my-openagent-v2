@@ -1,6 +1,6 @@
-import { createOpencodeClient as createOpencodeClientSdk } from "@opencode-ai/sdk"
+import { createClient as createOpencodeClientSdk } from "../v2/client"
 import { subagentSessions } from "../features/claude-code-session-state/state"
-import { getServerBasicAuthHeader, injectServerAuthIntoClient } from "./opencode-server-auth"
+import { getServerBasicAuthHeader } from "./opencode-server-auth"
 import { log } from "./logger"
 
 const PROBE_TTL_MS = 60_000
@@ -238,11 +238,13 @@ function getOrBuildLiveClient(registration: RouteRegistration): unknown {
   if (!registration.serverUrl) {
     return undefined
   }
+  // V2 client options have no per-client `directory`; scoping is per-request.
+  // Basic auth is derived inside `createClient` from `OPENCODE_PASSWORD`
+  // (falling back to the legacy `OPENCODE_SERVER_PASSWORD`), so no separate
+  // injection step is needed.
   const client = createOpencodeClientSdk({
     baseUrl: registration.serverUrl.toString(),
-    directory: registration.directory,
   })
-  injectServerAuthIntoClient(client)
   registration.liveClient = client
   return registration.liveClient
 }

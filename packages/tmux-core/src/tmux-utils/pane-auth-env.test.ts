@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 
 import type { TmuxCommandResult } from "../runner"
-import { createPaneAuthDirectory } from "../pane-auth"
+import { buildPaneAuthEnvironmentArgs, createPaneAuthDirectory } from "../pane-auth"
 import type { TmuxConfig } from "../types"
 import { activateTmuxPane } from "./pane-activate"
 import { replaceTmuxPane } from "./pane-replace"
@@ -67,29 +67,25 @@ function failedResult(): TmuxCommandResult {
   return { success: false, output: "", stdout: "", stderr: "", exitCode: 1 }
 }
 
-function setAuthEnv(password?: string, username?: string): void {
-  if (password === undefined) {
-    delete process.env.OPENCODE_SERVER_PASSWORD
-  } else {
-    process.env.OPENCODE_SERVER_PASSWORD = password
+function setAuthEnv(password?: string, username?: string, legacyPassword?: string): void {
+  for (const name of ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD", "OPENCODE_SERVER_USERNAME"]) {
+    delete process.env[name]
   }
-
-  if (username === undefined) {
-    delete process.env.OPENCODE_SERVER_USERNAME
-  } else {
-    process.env.OPENCODE_SERVER_USERNAME = username
-  }
+  if (legacyPassword !== undefined) process.env.OPENCODE_SERVER_PASSWORD = legacyPassword
+  if (password !== undefined) process.env.OPENCODE_PASSWORD = password
+  if (username !== undefined) process.env.OPENCODE_SERVER_USERNAME = username
 }
 
 function expectAuthEnvArgs(args: readonly string[]): void {
   expect(args).toContain("-e")
   expect(args.some((arg) => arg.includes("pa ss word"))).toBe(false)
-  expect(args.some((arg) => arg.startsWith("OPENCODE_SERVER_PASSWORD_FILE="))).toBe(true)
-  expect(args).toContain("OPENCODE_SERVER_USERNAME=user name")
+  expect(args.some((arg) => arg.startsWith("OPENCODE_PASSWORD_FILE="))).toBe(true)
+  expect(args.some((arg) => arg.startsWith("OPENCODE_SERVER_USERNAME="))).toBe(false)
 }
 
 function expectNoAuthEnvArgs(args: readonly string[]): void {
   expect(args).not.toContain("-e")
+  expect(args.some((arg) => arg.startsWith("OPENCODE_PASSWORD="))).toBe(false)
   expect(args.some((arg) => arg.startsWith("OPENCODE_SERVER_PASSWORD="))).toBe(false)
   expect(args.some((arg) => arg.startsWith("OPENCODE_SERVER_USERNAME="))).toBe(false)
 }
@@ -251,5 +247,32 @@ describe("tmux pane auth environment propagation", () => {
 
     // then
     expectNoAuthEnvArgs(paneRecorder.getCall(0)[1])
+  })
+
+  it("#given only the V2 password env #when auth args are built #then the V2 file channel is forwarded", () => {
+    // given
+    setAuthEnv("pa ss word")
+    // when
+    const args = buildPaneAuthEnvironmentArgs()
+    // then
+    expectAuthEnvArgs(args)
+  })
+
+  it("#given only the legacy V1 password env #when auth args are built #then the fallback still authenticates", () => {
+    // given
+    setAuthEnv(undefined, undefined, "pa ss word")
+    // when
+    const args = buildPaneAuthEnvironmentArgs()
+    // then
+    expectAuthEnvArgs(args)
+  })
+
+  it("#given the deprecated username env #when auth args are built #then the username is not forwarded", () => {
+    // given
+    setAuthEnv("pa ss word", "user name")
+    // when
+    const args = buildPaneAuthEnvironmentArgs()
+    // then
+    expect(args.some((arg) => arg.startsWith("OPENCODE_SERVER_USERNAME="))).toBe(false)
   })
 })

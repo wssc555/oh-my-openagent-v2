@@ -32,16 +32,12 @@ function hasPromptStartEvidence(eventState: EventState): boolean {
 }
 
 async function readMainSessionStatus(ctx: RunContext): Promise<SessionStatus["type"] | null> {
-  if (typeof ctx.client.session.status !== "function") {
-    return null
-  }
-
   try {
-    const statusRes = await ctx.client.session.status({
-      query: { directory: ctx.directory },
-    })
-    const statuses = normalizeSDKResponse<SessionStatusMap>(statusRes, {})
-    return statuses[ctx.sessionID]?.type ?? "idle"
+    // V2 live status: `session.active()` lists only running sessions; anything
+    // absent is idle. V2 has no retry status.
+    const activeRes = await ctx.client.session.active()
+    const active = normalizeSDKResponse<SessionStatusMap>(activeRes, {})
+    return ctx.sessionID in active ? "busy" : "idle"
   } catch (error) {
     if (ctx.verbose) {
       console.error(`[run] failed to read session status while waiting for prompt start: ${String(error)}`)
@@ -51,15 +47,8 @@ async function readMainSessionStatus(ctx: RunContext): Promise<SessionStatus["ty
 }
 
 async function hasPersistedMessages(ctx: RunContext): Promise<boolean> {
-  if (typeof ctx.client.session.messages !== "function") {
-    return false
-  }
-
   try {
-    const messagesRes = await ctx.client.session.messages({
-      path: { id: ctx.sessionID },
-      query: { directory: ctx.directory },
-    })
+    const messagesRes = await ctx.client.message.list({ sessionID: ctx.sessionID })
     const messages = normalizeSDKResponse<unknown[]>(messagesRes, [])
     return messages.length > 0
   } catch (error) {

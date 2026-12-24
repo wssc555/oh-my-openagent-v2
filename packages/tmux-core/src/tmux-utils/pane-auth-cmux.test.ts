@@ -13,6 +13,7 @@ const originalTmux = process.env.TMUX
 const originalCmuxSocketPath = process.env.CMUX_SOCKET_PATH
 const originalUsername = process.env.OPENCODE_SERVER_USERNAME
 const originalPassword = process.env.OPENCODE_SERVER_PASSWORD
+const originalV2Password = process.env.OPENCODE_PASSWORD
 
 const config = {
   enabled: true,
@@ -40,6 +41,8 @@ function restoreEnvironment(): void {
   else process.env.OPENCODE_SERVER_USERNAME = originalUsername
   if (originalPassword === undefined) delete process.env.OPENCODE_SERVER_PASSWORD
   else process.env.OPENCODE_SERVER_PASSWORD = originalPassword
+  if (originalV2Password === undefined) delete process.env.OPENCODE_PASSWORD
+  else process.env.OPENCODE_PASSWORD = originalV2Password
 }
 
 describe("cmux authenticated pane lifecycle", () => {
@@ -50,6 +53,8 @@ describe("cmux authenticated pane lifecycle", () => {
     process.env.CMUX_SOCKET_PATH = "/tmp/cmux.sock"
     process.env.OPENCODE_SERVER_USERNAME = "$(touch /tmp/omo-cmux-user-injected)"
     process.env.OPENCODE_SERVER_PASSWORD = "$(touch /tmp/omo-cmux-password-injected)"
+    // The V2 password name must trip the same authenticated-cmux guard.
+    process.env.OPENCODE_PASSWORD = "$(touch /tmp/omo-cmux-v2-password-injected)"
   })
 
   afterEach(() => {

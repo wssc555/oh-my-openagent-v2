@@ -1,6 +1,7 @@
 import pc from "picocolors"
 import type { RunContext, Todo, ChildSession, SessionStatus } from "./types"
 import { normalizeSDKResponse } from "../../shared"
+import { TODO_METADATA_KEY } from "../../v2/orchestration"
 import { getContinuationState, type ContinuationState } from "./continuation-state"
 
 export async function checkCompletionConditions(ctx: RunContext): Promise<boolean> {
@@ -52,11 +53,11 @@ function areContinuationHooksIdle(ctx: RunContext, continuationState: Continuati
 }
 
 async function areAllTodosComplete(ctx: RunContext): Promise<boolean> {
-  const todosRes = await ctx.client.session.todo({
-    path: { id: ctx.sessionID },
-    query: { directory: ctx.directory },
-  })
-  const todos = normalizeSDKResponse(todosRes, [] as Todo[])
+  // V2 exposes no native session todo endpoint; the plugin persists the
+  // todo array under the reserved `omc.todos` session-metadata key.
+  const info = await ctx.client.session.get({ sessionID: ctx.sessionID })
+  const raw = info.metadata?.[TODO_METADATA_KEY]
+  const todos: Todo[] = Array.isArray(raw) ? (raw as unknown as Todo[]) : []
 
   const incompleteTodos = todos.filter((t) => t.status !== "completed" && t.status !== "cancelled")
 
@@ -74,10 +75,15 @@ async function areAllChildrenIdle(ctx: RunContext): Promise<boolean> {
 }
 
 async function fetchAllStatuses(ctx: RunContext): Promise<Record<string, SessionStatus>> {
-  const statusRes = await ctx.client.session.status({
-    query: { directory: ctx.directory },
-  })
-  return normalizeSDKResponse(statusRes, {} as Record<string, SessionStatus>)
+  // V2 live status: `session.active()` lists only the sessions that are
+  // currently running; anything absent is idle. There is no retry signal.
+  const activeRes = await ctx.client.session.active()
+  const active = normalizeSDKResponse(activeRes, {} as Record<string, { type: "running" }>)
+  const statuses: Record<string, SessionStatus> = {}
+  for (const sessionID of Object.keys(active)) {
+    statuses[sessionID] = { type: "busy" }
+  }
+  return statuses
 }
 
 async function areAllDescendantsIdle(
@@ -85,11 +91,11 @@ async function areAllDescendantsIdle(
   sessionID: string,
   allStatuses: Record<string, SessionStatus>,
 ): Promise<boolean> {
-  const childrenRes = await ctx.client.session.children({
-    path: { id: sessionID },
-    query: { directory: ctx.directory },
+  const childrenRes = await ctx.client.session.list({
+    parentID: sessionID,
+    directory: ctx.directory,
   })
-  const children = normalizeSDKResponse(childrenRes, [] as ChildSession[])
+  const children = normalizeSDKResponse(childrenRes.data, [] as ChildSession[])
 
   for (const child of children) {
     const status = allStatuses[child.id]

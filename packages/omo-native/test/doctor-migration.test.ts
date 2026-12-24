@@ -492,27 +492,51 @@ describe("omo doctor migration checks", () => {
 
       const lines = report(sandbox, [sandbox.bunBin])
 
-      expect(lines).toHaveLength(1)
-      expect(lines[0]).toStartWith("INFO OpenCode still loads the oh-my-openagent plugin")
-      expect(lines[0]).toContain(`${join(configDir, "opencode.jsonc")}, ${join(configDir, "tui.json")}`)
+      expect(lines.filter((line) => line.startsWith("INFO OpenCode still loads"))).toHaveLength(1)
+      const pluginLine = lines.find((line) => line.startsWith("INFO OpenCode still loads"))
+      expect(pluginLine).toStartWith("INFO OpenCode still loads the oh-my-openagent plugin")
+      expect(pluginLine).toContain(`${join(configDir, "opencode.jsonc")}, ${join(configDir, "tui.json")}`)
+      expect(lines.some((line) => line.includes("terminal config is V1") && line.includes("cli.json"))).toBe(true)
     })
 
-    test("#then OPENCODE_CONFIG_DIR is read on top of the global config dir, as OpenCode layers it", () => {
+    test("#given OPENCODE_CONFIG_DIR is read on top of the global config dir, as OpenCode layers it", () => {
       const sandbox = createSandbox()
       const globalConfig = join(sandbox.home, ".config", "opencode", "opencode.json")
       const configDir = join(sandbox.root, "custom-opencode")
-      writeFile(globalConfig, JSON.stringify({ plugin: ["oh-my-opencode"] }))
-      writeFile(join(configDir, "tui.json"), JSON.stringify({ plugin: ["oh-my-opencode/tui"] }))
+      writeFile(globalConfig, JSON.stringify({ plugin: ["oh-my-openagent"] }))
+      writeFile(join(configDir, "tui.json"), JSON.stringify({ plugin: ["oh-my-openagent/tui"] }))
 
       const lines = report(sandbox, [], { OPENCODE_CONFIG_DIR: configDir })
 
-      expect(lines).toHaveLength(1)
-      expect(lines[0]).toContain(`${globalConfig}, ${join(configDir, "tui.json")}`)
+      const pluginLine = lines.find((line) => line.startsWith("INFO OpenCode still loads"))
+      expect(pluginLine).toBeDefined()
+      expect(pluginLine).toContain(`${globalConfig}, ${join(configDir, "tui.json")}`)
+    })
+
+    test("#given V2 cli.json with string and object plugins entries #then the plugin is reported and the terminal config is V2", () => {
+      const sandbox = createSandbox()
+      const configDir = join(sandbox.home, ".config", "opencode")
+      writeFile(join(configDir, "cli.json"), JSON.stringify({
+        plugins: [
+          "oh-my-openagent@beta",
+          { package: "oh-my-opencode/tui", options: { hidden: false } },
+        ],
+      }))
+      writeFile(join(configDir, "tui.json"), JSON.stringify({ plugin: ["oh-my-openagent/tui"] }))
+
+      const lines = report(sandbox, [sandbox.bunBin])
+
+      const pluginLine = lines.find((line) => line.startsWith("INFO OpenCode still loads"))
+      expect(pluginLine).toBeDefined()
+      expect(pluginLine).toContain(join(configDir, "cli.json"))
+      expect(lines.some((line) => line.startsWith(`INFO OpenCode terminal config is V2 (${join(configDir, "cli.json")})`))).toBe(true)
+      expect(lines.some((line) => line.includes("legacy tui.json also present") && line.includes("ignores it"))).toBe(true)
+      expect(lines.some((line) => line.includes("terminal config is V1"))).toBe(false)
     })
   })
 
   describe("#given OpenCode config with only other plugins or a malformed file", () => {
-    test("#then no info line is printed", () => {
+    test("#then no plugin info line is printed", () => {
       const sandbox = createSandbox()
       const configDir = join(sandbox.home, ".config", "opencode")
       writeFile(
@@ -521,7 +545,10 @@ describe("omo doctor migration checks", () => {
       )
       writeFile(join(configDir, "tui.json"), "{ not json")
 
-      expect(report(sandbox, [])).toEqual([])
+      const lines = report(sandbox, [])
+      expect(lines.some((line) => line.startsWith("INFO OpenCode still loads"))).toBe(false)
+      // The V1 terminal config file itself is still surfaced as a migration hint.
+      expect(lines.some((line) => line.includes("terminal config is V1") && line.includes("cli.json"))).toBe(true)
     })
   })
 

@@ -4,17 +4,14 @@ import {
   NATIVE_SETUP_COMMAND,
   resolveNativeInstallPlan,
 } from "../../cli/install-native"
-import {
-  createNudgeStateStore,
-  nativeEditionStateDir,
-  type NudgeState,
-  type NudgeStateStore,
-} from "../../hooks/native-edition-nudge"
-import { NUDGE_SNOOZE_MS, NUDGE_STATE_VERSION } from "../../hooks/native-edition-nudge/types"
+import { createNudgeStateStore, nativeEditionStateDir, type NudgeStateStore } from "../../hooks/native-edition-nudge/state"
+import { NUDGE_SNOOZE_MS, NUDGE_STATE_VERSION, type NudgeState } from "../../hooks/native-edition-nudge/types"
 
 export type NativeEditionNudgeAction = "install" | "guide" | "later" | "never"
 
-const NATIVE_NUDGE_DIALOG_TITLE = "OmO Native"
+// Exported for the fork's V2 TUI layer (`src/v2/tui/native-nudge.ts`); upstream
+// keeps this local to the module.
+export const NATIVE_NUDGE_DIALOG_TITLE = "OmO Native"
 
 export const NATIVE_NUDGE_OPTIONS: readonly { readonly value: NativeEditionNudgeAction; readonly title: string }[] = [
   { value: "install", title: "Install OmO Native" },

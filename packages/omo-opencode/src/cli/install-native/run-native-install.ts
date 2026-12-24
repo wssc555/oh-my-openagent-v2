@@ -1,4 +1,4 @@
-import { userHomeDir } from "@oh-my-opencode/utils/home-directory"
+import { homedir } from "node:os"
 import { bunWhich } from "../../shared/bun-which-shim"
 import { spawnWithWindowsHide } from "../../shared/spawn-with-windows-hide"
 import { legacyOmoBins, resolveOmoBinEnvironment, scanOmoBins } from "./legacy-omo-bin"
@@ -19,7 +19,10 @@ export interface NativeInstallSpawnResult {
   readonly stderr?: string
 }
 
-export type NativeInstallSpawn = (command: string, args: readonly string[]) => Promise<NativeInstallSpawnResult>
+export type NativeInstallSpawn = (
+  command: string,
+  args: readonly string[],
+) => Promise<NativeInstallSpawnResult>
 
 export interface NativeInstallDependencies {
   readonly isBunAvailable: () => boolean | Promise<boolean>
@@ -67,7 +70,8 @@ export async function runNativeInstall(
   notes.push(...repair.notes)
   warnings.push(...repair.warnings)
   const hints = repair.failures.map(
-    (failure) => `Remove the stale omo command first: ${removeFileCommand(failure.binPath, environment.isWindows)}`,
+    (failure) =>
+      `Remove the stale omo command first: ${removeFileCommand(failure.binPath, environment.isWindows)}`,
   )
 
   const failed = (reason: string): NativeInstallOutcome => ({
@@ -129,7 +133,7 @@ export function nativeInstallFailureLines(failure: NativeInstallFailure): readon
 function defaultNativeInstallDependencies(): NativeInstallDependencies {
   return {
     isBunAvailable: () => bunWhich("bun") !== null,
-    environment: resolveOmoBinEnvironment({ env: process.env, platform: process.platform, homeDir: userHomeDir() }),
+    environment: resolveOmoBinEnvironment({ env: process.env, platform: process.platform, homeDir: homedir() }),
     spawn: async (command, args) => {
       const proc = spawnWithWindowsHide([command, ...args], {
         env: process.env,

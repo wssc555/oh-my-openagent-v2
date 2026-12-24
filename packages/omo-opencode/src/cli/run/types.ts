@@ -1,4 +1,4 @@
-import type { OpencodeClient } from "@opencode-ai/sdk"
+import type { OpenCodeClient as OpencodeClient } from "@opencode/client"
 export type { OpencodeClient }
 
 export interface RunOptions {

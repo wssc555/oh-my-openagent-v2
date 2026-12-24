@@ -16,42 +16,31 @@ export async function resolveSession(options: {
   const retryDelayMs = options.retryDelayMs ?? SESSION_CREATE_RETRY_DELAY_MS
 
   if (sessionId) {
-    const res = await client.session.get({
-      path: { id: sessionId },
-      query: { directory },
-    })
-    if (res.error || !res.data) {
+    try {
+      await client.session.get({ sessionID: sessionId })
+    } catch {
       throw new Error(`Session not found: ${sessionId}`)
     }
     return sessionId
   }
 
   for (let attempt = 1; attempt <= SESSION_CREATE_MAX_RETRIES; attempt++) {
-    const res = await client.session.create({
-      body: {
+    try {
+      const session = await client.session.create({
         title: `${PUBLISHED_PACKAGE_NAME} run`,
-        permission: [{ permission: "question", action: "deny" as const, pattern: "*" }],
-      } as Record<string, unknown>,
-      query: { directory },
-    })
+        permissions: [{ action: "question", resource: "*", effect: "deny" }],
+        location: { directory },
+      })
 
-    if (res.error) {
-      console.error(pc.yellow(`Session create attempt ${attempt}/${SESSION_CREATE_MAX_RETRIES} failed:`))
-      console.error(pc.dim(`  Error: ${serializeError(res.error)}`))
-
-      if (attempt < SESSION_CREATE_MAX_RETRIES) {
-        const delay = retryDelayMs * attempt
-        console.log(pc.dim(`  Retrying in ${delay}ms...`))
-        await new Promise((resolve) => setTimeout(resolve, delay))
+      if (session.id) {
+        return session.id
       }
-      continue
-    }
 
-    if (res.data?.id) {
-      return res.data.id
+      console.error(pc.yellow(`Session create attempt ${attempt}/${SESSION_CREATE_MAX_RETRIES}: No session ID returned`))
+    } catch (error) {
+      console.error(pc.yellow(`Session create attempt ${attempt}/${SESSION_CREATE_MAX_RETRIES} failed:`))
+      console.error(pc.dim(`  Error: ${serializeError(error)}`))
     }
-
-    console.error(pc.yellow(`Session create attempt ${attempt}/${SESSION_CREATE_MAX_RETRIES}: No session ID returned`))
 
     if (attempt < SESSION_CREATE_MAX_RETRIES) {
       const delay = retryDelayMs * attempt

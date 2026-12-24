@@ -3,6 +3,7 @@ import type { RunContext } from "./types"
 import type { EventState } from "./events"
 import { checkCompletionConditions } from "./completion"
 import { isRecord, normalizeSDKResponse } from "../../shared"
+import { TODO_METADATA_KEY } from "../../v2/orchestration"
 
 const DEFAULT_POLL_INTERVAL_MS = 500
 const DEFAULT_REQUIRED_CONSECUTIVE = 1
@@ -10,8 +11,6 @@ const ERROR_GRACE_CYCLES = 3
 const MIN_STABILIZATION_MS = 1_000
 const DEFAULT_EVENT_WATCHDOG_MS = 30_000 // 30 seconds
 const DEFAULT_SECONDARY_MEANINGFUL_WORK_TIMEOUT_MS = 60_000 // 60 seconds
-
-type SessionStatusMap = Record<string, { type?: string }>
 
 function isIncompleteTodo(value: unknown): boolean {
   if (!isRecord(value)) {
@@ -194,36 +193,28 @@ export async function pollForCompletion(
 }
 
 async function hasActiveSessionWork(ctx: RunContext): Promise<boolean> {
-  const childrenRes = await ctx.client.session.children({
-    path: { id: ctx.sessionID },
-    query: { directory: ctx.directory },
+  const childrenRes = await ctx.client.session.list({
+    parentID: ctx.sessionID,
+    directory: ctx.directory,
   })
   const children = normalizeSDKResponse<unknown[]>(childrenRes, [])
-  const todosRes = await ctx.client.session.todo({
-    path: { id: ctx.sessionID },
-    query: { directory: ctx.directory },
-  })
-  const todos = normalizeSDKResponse<unknown[]>(todosRes, [])
+  // V2 exposes no native session todo endpoint; todos live in session metadata.
+  const sessionInfo = await ctx.client.session.get({ sessionID: ctx.sessionID })
+  const rawTodos = sessionInfo.metadata?.[TODO_METADATA_KEY]
+  const todos = Array.isArray(rawTodos) ? rawTodos : []
 
   const hasActiveChildren = Array.isArray(children) && children.length > 0
-  const hasActiveTodos = Array.isArray(todos) && todos.some(isIncompleteTodo)
+  const hasActiveTodos = todos.some(isIncompleteTodo)
   return hasActiveChildren || hasActiveTodos
 }
 
 async function getMainSessionStatus(ctx: RunContext): Promise<"idle" | "busy" | "retry" | null> {
   try {
-    const statusesRes = await ctx.client.session.status({
-      query: { directory: ctx.directory },
-    })
-    const statuses = normalizeSDKResponse<SessionStatusMap>(statusesRes, {})
-    if (!(ctx.sessionID in statuses)) {
-      return "idle"
-    }
-    const status = statuses[ctx.sessionID]?.type
-    if (status === "idle" || status === "busy" || status === "retry") {
-      return status
-    }
-    return null
+    // V2 live status: `session.active()` lists only running sessions; anything
+    // absent is idle. V2 has no retry status.
+    const activeRes = await ctx.client.session.active()
+    const active = normalizeSDKResponse(activeRes, {} as Record<string, { type: "running" }>)
+    return ctx.sessionID in active ? "busy" : "idle"
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error

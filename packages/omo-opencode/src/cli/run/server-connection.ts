@@ -1,4 +1,5 @@
-import { createOpencode as createOpencodeSdk, createOpencodeClient as createOpencodeClientSdk } from "@opencode-ai/sdk"
+import { Service } from "@opencode/client/service"
+import { createClient, createClientFromEndpoint } from "../../v2/client"
 import { randomBytes } from "node:crypto"
 import { createPaneAuthDirectory } from "@oh-my-opencode/tmux-core"
 import pc from "picocolors"
@@ -36,9 +37,21 @@ export type ServerConnectionDeps<TClient> = {
 }
 
 const defaultDeps: ServerConnectionDeps<ServerConnection["client"]> = {
-  createOpencode: createOpencodeSdk,
-  createOpencodeClient: createOpencodeClientSdk,
-  injectServerAuthIntoClient,
+  // gap G6: V2 has no per-port spawn; `Service.ensure` owns the local service
+  // lifecycle (including its port) through the XDG registration file, so the
+  // `{ signal, port, hostname }` request is advisory only.
+  createOpencode: async () => {
+    const endpoint = await Service.ensure()
+    return {
+      client: createClientFromEndpoint(endpoint),
+      server: { url: endpoint.url, close: () => Service.stop() },
+    }
+  },
+  createOpencodeClient: (options) => createClient({ baseUrl: options.baseUrl }),
+  // V2 client factories already carry the Basic auth header (`createClient`
+  // derives it from OPENCODE_PASSWORD; `createClientFromEndpoint` uses the
+  // service headers), so the V1 `_client` reflection has no V2 target.
+  injectServerAuthIntoClient: () => undefined,
   isPortAvailable,
   getAvailableServerPort,
   withWorkingOpencodePath,

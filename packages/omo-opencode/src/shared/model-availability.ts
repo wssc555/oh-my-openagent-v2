@@ -1,4 +1,4 @@
-import type { PluginInput } from "@opencode-ai/plugin"
+import type { PluginInput } from "./opencode-context"
 import { existsSync, readFileSync } from "fs"
 import { join } from "path"
 import { log } from "./logger"
@@ -109,7 +109,10 @@ export async function getConnectedProviders(client: OpencodeClient): Promise<str
 
   try {
     const result = await client.provider.list()
-    const connected = result.data?.connected ?? []
+    // V2 provider.list returns ProviderInfo[]; a provider is connected unless activation is disabled.
+    const connected = (result.data ?? [])
+      .filter((provider) => provider.activation !== "disabled")
+      .map((provider) => provider.id)
     log("[getConnectedProviders] connected providers", { count: connected.length, providers: connected })
     return connected
   } catch (err) {

@@ -1,4 +1,4 @@
-import type { PluginInput } from "@opencode-ai/plugin"
+import type { PluginInput } from "../../../shared/opencode-context"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { runBunInstallWithDetails } from "../../../cli/config-manager"

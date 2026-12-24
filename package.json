@@ -3,7 +3,7 @@
   "version": "5.1.188",
   "description": "The Best AI Agent Harness - Batteries-Included OpenCode Plugin with Multi-Model Orchestration, Parallel Background Agents, and Crafted LSP/AST Tools",
   "main": "./dist/index.js",
-  "types": "dist/index.d.ts",
+  "types": "./dist/v2/index.d.ts",
   "type": "module",
   "workspaces": [
     "packages/rules-engine",
@@ -119,11 +119,11 @@
   ],
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
+      "types": "./dist/v2/index.d.ts",
       "import": "./dist/index.js"
     },
     "./server": "./dist/index.js",
-    "./tui": "./dist/tui.js",
+    "./tui": "./dist/tui-entry.js",
     "./schema.json": "./dist/oh-my-opencode.schema.json",
     "./package.json": "./package.json",
     "./bin/oh-my-opencode.js": "./bin/oh-my-opencode.js"
@@ -152,7 +152,6 @@
     "build:omo-native": "bun run script/build-omo-native.ts",
     "omob": "bun run script/build-omob.ts",
     "build:omo-schema": "bun run script/build-omo-schema.ts",
-    "build:model-capabilities": "bun run script/build-model-capabilities.ts",
     "clean": "rm -rf dist",
     "prepack": "bun run build:materialize-frontend",
     "prepare": "bun run build",
@@ -181,7 +180,10 @@
     "knip:check": "knip --no-progress --no-config-hints",
     "qa:rpc-relay-parity": "bun script/qa/rpc-relay-parity-live.ts",
     "lint:ratchet:update": "bun script/lint-ratchet.ts --update",
-    "lint": "bun -e \"if (!Bun.semver.satisfies(Bun.version, '>=1.5.0')) throw Error('bun lint requires Bun 1.5.0 or newer')\" && bun run check:copy && bun run fmt:check && bun lint --no-script packages/lsp-tools-mcp packages/lsp-daemon packages/web packages/omo-codex/plugin/components/comment-checker packages/omo-codex/plugin/components/lazycodex-executor-verify packages/omo-codex/plugin/components/lsp packages/omo-codex/plugin/components/rules packages/omo-codex/plugin/components/telemetry packages/omo-codex/plugin/components/ultrawork packages/omo-codex/plugin/components/ulw-execute-continuation packages/omo-codex/plugin/components/ulw-loop"
+    "lint": "bun -e \"if (!Bun.semver.satisfies(Bun.version, '>=1.5.0')) throw Error('bun lint requires Bun 1.5.0 or newer')\" && bun run check:copy && bun run fmt:check && bun lint --no-script packages/lsp-tools-mcp packages/lsp-daemon packages/web packages/omo-codex/plugin/components/comment-checker packages/omo-codex/plugin/components/lazycodex-executor-verify packages/omo-codex/plugin/components/lsp packages/omo-codex/plugin/components/rules packages/omo-codex/plugin/components/telemetry packages/omo-codex/plugin/components/ultrawork packages/omo-codex/plugin/components/ulw-execute-continuation packages/omo-codex/plugin/components/ulw-loop",
+    "gate:deps": "bash scripts/gate-deps.sh",
+    "gate:any": "bash scripts/gate-any.sh",
+    "gate:v1-imports": "bash scripts/gate-v1-imports.sh"
   },
   "keywords": [
     "opencode",
@@ -256,9 +258,7 @@
     "@oh-my-opencode/thread-address-core": "workspace:*",
     "@oh-my-opencode/tmux-core": "workspace:*",
     "@oh-my-opencode/utils": "workspace:*",
-    "@opencode-ai/plugin": "1.19.6",
-    "@opencode-ai/sdk": "1.19.6",
-    "@opencode/plugin": "2.6.7",
+    "@opencode/plugin": "2.0.20",
     "@opentui/core": "^0.9.19",
     "@opentui/keymap": "^0.9.19",
     "@types/node": "26.6.12",
@@ -280,7 +280,8 @@
     "picomatch": "^4.0.7",
     "posthog-node": "5.68.2",
     "puppeteer-core": "^26.3.0",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "@opencode/client": "2.0.20"
   },
   "optionalDependencies": {
     "oh-my-opencode-darwin-arm64": "5.1.188",

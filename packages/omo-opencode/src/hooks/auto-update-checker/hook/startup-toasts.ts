@@ -1,4 +1,4 @@
-import type { PluginInput } from "@opencode-ai/plugin"
+import type { PluginInput } from "../../../shared/opencode-context"
 import { log } from "../../../shared/logger"
 import { showSpinnerToast } from "./spinner-toast"
 

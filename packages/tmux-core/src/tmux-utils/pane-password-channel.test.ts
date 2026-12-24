@@ -19,7 +19,7 @@ test.skipIf(process.platform === "win32")(
       const command = buildTmuxAttachCommand("http://127.0.0.1:4096", "ses-test", sandbox)
       expect([...args, command].some((arg) => arg.includes(password))).toBe(false)
       passwordFile = args
-        .find((arg) => arg.startsWith("OPENCODE_SERVER_PASSWORD_FILE="))
+        .find((arg) => arg.startsWith("OPENCODE_PASSWORD_FILE="))
         ?.split("=")
         .slice(1)
         .join("=")
@@ -32,6 +32,7 @@ test.skipIf(process.platform === "win32")(
         [
           "#!/bin/sh",
           'test "$OPENCODE_SERVER_PASSWORD" = "$EXPECTED_PASSWORD" || exit 2',
+          'test "$OPENCODE_PASSWORD" = "$EXPECTED_PASSWORD" || exit 5',
           'test ! -e "$EXPECTED_FILE" || exit 3',
           'for arg in "$@"; do test "$arg" != "$EXPECTED_PASSWORD" || exit 4; done',
           "printf auth-ok",
@@ -43,7 +44,7 @@ test.skipIf(process.platform === "win32")(
           ...process.env,
           PATH: `${sandbox}:${process.env.PATH ?? ""}`,
           OPENCODE_SERVER_PASSWORD: "",
-          OPENCODE_SERVER_PASSWORD_FILE: passwordFile,
+          OPENCODE_PASSWORD_FILE: passwordFile,
           EXPECTED_PASSWORD: password,
           EXPECTED_FILE: passwordFile,
         },

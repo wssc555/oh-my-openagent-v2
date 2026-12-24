@@ -23,7 +23,8 @@ export function createPaneAuthDirectory(): () => void {
 }
 
 export function buildPaneAuthEnvironmentArgs(): string[] {
-  const password = process.env.OPENCODE_SERVER_PASSWORD
+  // V2 hosts read OPENCODE_PASSWORD; the legacy V1 name remains a read fallback.
+  const password = process.env.OPENCODE_PASSWORD ?? process.env.OPENCODE_SERVER_PASSWORD
   if (!password) return []
   // Standalone, user-password-configured OpenCode also needs a private channel.
   if (!process.env.OPENCODE_SERVER_PASSWORD_DIR) createPaneAuthDirectory()
@@ -31,15 +32,18 @@ export function buildPaneAuthEnvironmentArgs(): string[] {
   if (!directory) throw new Error("Password directory was not initialized")
   const file = join(directory, `${randomUUID()}.sh`)
   const quotedPassword = `'${password.replaceAll("'", "'\\''")}'`
-  writeFileSync(file, `export OPENCODE_SERVER_PASSWORD=${quotedPassword}\n`, { mode: 0o600, flag: "wx" })
-  const args = ["-e", `OPENCODE_SERVER_PASSWORD_FILE=${file}`]
-  const username = process.env.OPENCODE_SERVER_USERNAME
-  if (username !== undefined) args.push("-e", `OPENCODE_SERVER_USERNAME=${username}`)
-  return args
+  // Both names are exported so V1-era children inside the pane keep working.
+  // The deprecated OPENCODE_SERVER_USERNAME is no longer forwarded.
+  writeFileSync(
+    file,
+    `export OPENCODE_PASSWORD=${quotedPassword}\nexport OPENCODE_SERVER_PASSWORD=${quotedPassword}\n`,
+    { mode: 0o600, flag: "wx" },
+  )
+  return ["-e", `OPENCODE_PASSWORD_FILE=${file}`]
 }
 
 /** Read once, unlink before launching the child, and fail closed if either fails. */
 export function withPaneAuth(command: string): string {
-  if (!process.env.OPENCODE_SERVER_PASSWORD) return command
-  return `. "$OPENCODE_SERVER_PASSWORD_FILE" && rm -f -- "$OPENCODE_SERVER_PASSWORD_FILE" && ${command}`
+  if (!process.env.OPENCODE_PASSWORD && !process.env.OPENCODE_SERVER_PASSWORD) return command
+  return `. "$OPENCODE_PASSWORD_FILE" && rm -f -- "$OPENCODE_PASSWORD_FILE" && ${command}`
 }

@@ -255,8 +255,10 @@ describe("team-layout-tmux", () => {
     const fixturePassword = ["a", String.fromCharCode(0x27), "b"].join("") // -> a'b
     const fixtureUsername = "u"
     const originalPwd = process.env.OPENCODE_SERVER_PASSWORD
+    const originalV2Pwd = process.env.OPENCODE_PASSWORD
     const originalUser = process.env.OPENCODE_SERVER_USERNAME
-    process.env.OPENCODE_SERVER_PASSWORD = fixturePassword
+    delete process.env.OPENCODE_SERVER_PASSWORD
+    process.env.OPENCODE_PASSWORD = fixturePassword
     process.env.OPENCODE_SERVER_USERNAME = fixtureUsername
     const cleanupAuthDirectory = createPaneAuthDirectory()
     const sandbox = mkdtempSync(join(tmpdir(), "team-pane-auth-"))
@@ -281,12 +283,12 @@ describe("team-layout-tmux", () => {
       expect(splitWindow).toBeDefined()
       expect(splitWindow).toContain("-e")
       expect(commands.some((args) => args.some((arg) => arg.includes(fixturePassword)))).toBe(false)
-      expect(splitWindow?.some((arg) => arg.startsWith("OPENCODE_SERVER_PASSWORD_FILE="))).toBe(true)
-      expect(splitWindow).toContain(`OPENCODE_SERVER_USERNAME=${fixtureUsername}`)
+      expect(splitWindow?.some((arg) => arg.startsWith("OPENCODE_PASSWORD_FILE="))).toBe(true)
+      expect(splitWindow).not.toContain(`OPENCODE_SERVER_USERNAME=${fixtureUsername}`)
       if (process.platform === "win32") return // POSIX shell and mode checks require Unix.
       const file = splitWindow
-        ?.find((arg) => arg.startsWith("OPENCODE_SERVER_PASSWORD_FILE="))
-        ?.slice("OPENCODE_SERVER_PASSWORD_FILE=".length)
+        ?.find((arg) => arg.startsWith("OPENCODE_PASSWORD_FILE="))
+        ?.slice("OPENCODE_PASSWORD_FILE=".length)
       if (!file) throw new Error("missing team pane password file")
       expect(statSync(file).mode & 0o777).toBe(0o600)
       expect(statSync(dirname(file)).mode & 0o777).toBe(0o700)
@@ -295,6 +297,7 @@ describe("team-layout-tmux", () => {
         [
           "#!/bin/sh",
           'test "$OPENCODE_SERVER_PASSWORD" = "$EXPECTED_PASSWORD" || exit 2',
+          'test "$OPENCODE_PASSWORD" = "$EXPECTED_PASSWORD" || exit 5',
           'test ! -e "$EXPECTED_FILE" || exit 3',
           'for arg in "$@"; do test "$arg" != "$EXPECTED_PASSWORD" || exit 4; done',
           "printf auth-ok",
@@ -308,7 +311,7 @@ describe("team-layout-tmux", () => {
           ...process.env,
           PATH: `${sandbox}:${process.env.PATH ?? ""}`,
           OPENCODE_SERVER_PASSWORD: "",
-          OPENCODE_SERVER_PASSWORD_FILE: file,
+          OPENCODE_PASSWORD_FILE: file,
           EXPECTED_PASSWORD: fixturePassword,
           EXPECTED_FILE: file,
         },
@@ -323,15 +326,47 @@ describe("team-layout-tmux", () => {
       rmSync(sandbox, { recursive: true, force: true })
       if (originalPwd === undefined) delete process.env.OPENCODE_SERVER_PASSWORD
       else process.env.OPENCODE_SERVER_PASSWORD = originalPwd
+      if (originalV2Pwd === undefined) delete process.env.OPENCODE_PASSWORD
+      else process.env.OPENCODE_PASSWORD = originalV2Pwd
       if (originalUser === undefined) delete process.env.OPENCODE_SERVER_USERNAME
       else process.env.OPENCODE_SERVER_USERNAME = originalUser
     }
   })
 
-  test("#given no OPENCODE_SERVER_PASSWORD #when createTeamLayout runs #then attach command has no env-prefix", async () => {
+  test("#given only legacy OPENCODE_SERVER_PASSWORD #when createTeamLayout runs #then pane env uses the V2 password name", async () => {
+    // given
+    const fixturePassword = "legacy-secret"
+    const originalPwd = process.env.OPENCODE_SERVER_PASSWORD
+    const originalV2Pwd = process.env.OPENCODE_PASSWORD
+    delete process.env.OPENCODE_PASSWORD
+    process.env.OPENCODE_SERVER_PASSWORD = fixturePassword
+    const cleanupAuthDirectory = createPaneAuthDirectory()
+    try {
+      const { createTeamLayout } = await loadLayoutModule()
+      const members = [{ name: "m1", sessionId: "s-m1", worktreePath: "/tmp/m1" }]
+
+      // when
+      await createTeamLayout("run-legacy-auth", members, tmuxMgr as never)
+
+      // then
+      const splitWindow = getCommands().find((args) => args[0] === "split-window")
+      expect(splitWindow).toBeDefined()
+      expect(splitWindow).toContain("-e")
+      expect(splitWindow?.some((arg) => arg.startsWith("OPENCODE_PASSWORD_FILE="))).toBe(true)
+      expect(splitWindow?.some((arg) => arg.includes(fixturePassword))).toBe(false)
+    } finally {
+      cleanupAuthDirectory()
+      if (originalPwd === undefined) delete process.env.OPENCODE_SERVER_PASSWORD; else process.env.OPENCODE_SERVER_PASSWORD = originalPwd
+      if (originalV2Pwd === undefined) delete process.env.OPENCODE_PASSWORD; else process.env.OPENCODE_PASSWORD = originalV2Pwd
+    }
+  })
+
+  test("#given no OPENCODE_PASSWORD #when createTeamLayout runs #then attach command has no env-prefix", async () => {
     // given
     const originalPwd = process.env.OPENCODE_SERVER_PASSWORD
+    const originalV2Pwd = process.env.OPENCODE_PASSWORD
     delete process.env.OPENCODE_SERVER_PASSWORD
+    delete process.env.OPENCODE_PASSWORD
     try {
       const { createTeamLayout } = await loadLayoutModule()
       const members = [{ name: "m1", sessionId: "s-m1", worktreePath: "/tmp/m1" }]
@@ -345,9 +380,10 @@ describe("team-layout-tmux", () => {
         .map((args) => args.join(" "))
       const attach = sendKeys.find((s) => s.includes("opencode attach"))
       expect(attach).toBeDefined()
-      expect(attach).not.toMatch(/\bOPENCODE_SERVER_PASSWORD(?:_FILE)?\b/)
+      expect(attach).not.toMatch(/\bOPENCODE(?:_SERVER)?_PASSWORD(?:_FILE)?\b/)
     } finally {
       if (originalPwd !== undefined) process.env.OPENCODE_SERVER_PASSWORD = originalPwd
+      if (originalV2Pwd !== undefined) process.env.OPENCODE_PASSWORD = originalV2Pwd
     }
   })
 

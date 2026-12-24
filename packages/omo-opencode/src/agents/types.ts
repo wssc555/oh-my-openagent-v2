@@ -1,4 +1,13 @@
-import type { AgentConfig } from "@opencode-ai/sdk"
+import type { OmoAgentDef } from "@oh-my-opencode/omo-config-core"
+
+/**
+ * Structural replacement for the V1 `AgentConfig` (`@opencode-ai/sdk`): the
+ * V2 port types agent definitions through the harness-neutral config-core
+ * schema (`@oh-my-opencode/omo-config-core` `OmoAgentDef`), which carries the
+ * same fields the V1 type exposed (prompt/model/variant/tools/permission) and
+ * the V2 `permissions` array alongside them.
+ */
+type AgentConfig = OmoAgentDef
 
 import {
   isClaudeFableOrMythosModel,

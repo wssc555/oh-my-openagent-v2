@@ -6,7 +6,7 @@ import { releaseChannel } from "./package-paths.js"
 import { opencodeConfigSources } from "./setup-opencode-assets.js"
 import { openCodeRoutingGap, openCodeRoutingNotice, readEditionRouting } from "./setup-opencode-models.js"
 import { standaloneBinaryVersion } from "./standalone-binary.js"
-import { finding } from "./diagnostics-findings.js"
+import { finding, findingsFromLines } from "./diagnostics-findings.js"
 
 // Migration leftovers from the OpenCode edition, reported and never touched: another `omo` ahead of
 // omo-ai's on PATH, the legacy package still installed globally, and the OpenCode plugin still
@@ -31,8 +31,11 @@ const CODEX_LIGHT_CACHE_VERSION = /[\\/]plugins[\\/]cache[\\/]sisyphuslabs[\\/]o
 const WINDOWS_BIN_SUFFIXES = ["", ".cmd", ".ps1", ".exe"]
 const OWNER_WALK_UP_LIMIT = 6
 const SHIM_READ_LIMIT = 8192
-// OpenCode's TUI plugins live beside its server config, in every user-scope config directory.
-const TUI_CONFIG_FILES = ["tui.json", "tui.jsonc"]
+// OpenCode terminal config lives beside its server config. V1 wrote tui.json;
+// V2 reads cli.json and migrates legacy tui.json on first start.
+const LEGACY_TUI_CONFIG_FILES = ["tui.json", "tui.jsonc"]
+const V2_CLI_CONFIG_FILES = ["cli.json", "cli.jsonc"]
+const TUI_CONFIG_FILES = [...LEGACY_TUI_CONFIG_FILES, ...V2_CLI_CONFIG_FILES]
 
 /** Every location the checks read, derived only from the injected env, platform and home. */
 export function resolveMigrationEnvironment({ env, platform, homeDir }) {
@@ -317,7 +320,7 @@ export function findLegacyPackages(environment) {
   return found
 }
 
-/** Which legacy plugin each OpenCode config file still registers, in string or tuple form. */
+/** Which legacy plugin each OpenCode config file still registers, in V1 or V2 entry form. */
 export function findOpenCodeRegistrations(configFiles) {
   const registrations = []
   for (const path of configFiles) {
@@ -329,7 +332,10 @@ export function findOpenCodeRegistrations(configFiles) {
     } catch {
       continue // OpenCode reports its own unreadable config; guessing at it here would mislead.
     }
-    const plugins = Array.isArray(config?.plugin) ? config.plugin : []
+    const plugins = [
+      ...(Array.isArray(config?.plugin) ? config.plugin : []),
+      ...(Array.isArray(config?.plugins) ? config.plugins : []),
+    ]
     for (const name of LEGACY_PACKAGES) {
       if (plugins.some((entry) => isPluginEntryFor(entry, name))) registrations.push({ name, path })
     }
@@ -338,9 +344,33 @@ export function findOpenCodeRegistrations(configFiles) {
 }
 
 function isPluginEntryFor(entry, name) {
-  const spec = Array.isArray(entry) ? entry[0] : entry
+  let spec = Array.isArray(entry) ? entry[0] : entry
+  // V2 plugin entries are objects: { package, options }.
+  if (spec !== null && typeof spec === "object" && !Array.isArray(spec)) {
+    spec = spec.package ?? spec.name ?? spec.spec
+  }
   if (typeof spec !== "string") return false
   return spec === name || spec.startsWith(`${name}@`) || spec.startsWith(`${name}/`)
+}
+
+/** Reports which terminal config generation the discovered OpenCode config files use. */
+function terminalConfigLines(configFiles) {
+  const existing = (pattern) =>
+    configFiles.filter((path) => pattern.test(path) && readWholeFile(path) !== undefined)
+  const cli = existing(/[\\/]cli\.jsonc?$/)
+  const tui = existing(/[\\/]tui\.jsonc?$/)
+  const lines = []
+  if (cli.length > 0) {
+    lines.push(`OpenCode terminal config is V2 (${cli.join(", ")})`)
+    if (tui.length > 0) {
+      lines.push(`legacy tui.json also present (${tui.join(", ")}); V2 uses cli.json and ignores it`)
+    }
+    return findingsFromLines("install.migration", lines)
+  }
+  if (tui.length > 0) {
+    lines.push(`OpenCode terminal config is V1 (${tui.join(", ")}); V2 migrates it to cli.json on first start`)
+  }
+  return findingsFromLines("install.migration", lines)
 }
 
 function ownerLabel(owner) {
@@ -506,6 +536,7 @@ export function migrationReport(options, restoreCommand) {
       standalone: options.standalone === true,
       broken: bins.filter((entry) => entry.broken !== undefined),
     }),
+    ...terminalConfigLines(environment.opencodeConfigFiles),
     ...openCodeRoutingReport({ env, homeDir }),
   ]
 }

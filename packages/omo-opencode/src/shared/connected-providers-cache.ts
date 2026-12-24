@@ -1,4 +1,4 @@
-import { isRecord } from "@oh-my-opencode/utils"
+import type { ProviderInfo } from "@opencode/client"
 import { log } from "./logger"
 import * as dataPath from "./data-path"
 import { createJsonFileCacheStore } from "./json-file-cache-store"
@@ -153,10 +153,7 @@ export function createConnectedProvidersCacheStore(getCacheDir: () => string = d
   async function updateConnectedProvidersCache(client: {
     provider?: {
       list?: () => Promise<{
-        data?: {
-          connected?: string[]
-          all?: Array<{ id: string; models?: Record<string, unknown> }>
-        }
+        data?: ProviderInfo[]
       }>
     }
   }): Promise<void> {
@@ -169,8 +166,11 @@ export function createConnectedProvidersCacheStore(getCacheDir: () => string = d
       const previousConnected = readConnectedProvidersCache()
       const previousProviderModels = readProviderModelsCache()
       const result = await client.provider.list()
-      const fetchedConnected = result.data?.connected ?? []
-      const allProviders = result.data?.all ?? []
+      const allProviders = result.data ?? []
+      // V2 provider.list returns ProviderInfo[]; a provider is connected unless activation is disabled.
+      const fetchedConnected = allProviders
+        .filter((provider) => provider.activation !== "disabled")
+        .map((provider) => provider.id)
       const reportedProviderIDs = new Set(allProviders.map((provider) => provider.id))
       const connected = mergeConnectedProviders(
         previousConnected ?? previousProviderModels?.connected,
@@ -184,37 +184,10 @@ export function createConnectedProvidersCacheStore(getCacheDir: () => string = d
 
       writeConnectedProvidersCache(connected)
 
-      const modelsByProvider: Record<string, ModelMetadata[]> = {}
-      const reportedModelProviderIDs = new Set<string>()
+      // V2 ProviderInfo carries no models; carry forward existing metadata for connected providers.
+      const mergedModelsByProvider = mergeProviderModels(previousProviderModels?.models, {}, connected, new Set())
 
-      for (const provider of allProviders) {
-        if (provider.models) {
-          reportedModelProviderIDs.add(provider.id)
-          const modelMetadata = Object.entries(provider.models).map(([modelID, rawMetadata]) => {
-            if (!isRecord(rawMetadata)) {
-              return { id: modelID }
-            }
-
-            const normalizedID = typeof rawMetadata.id === "string" ? rawMetadata.id : modelID
-
-            return {
-              ...rawMetadata,
-              id: normalizedID,
-            } satisfies ModelMetadata
-          })
-          if (modelMetadata.length > 0) {
-            modelsByProvider[provider.id] = modelMetadata
-          }
-        }
-      }
-      const mergedModelsByProvider = mergeProviderModels(
-        previousProviderModels?.models,
-        modelsByProvider,
-        connected,
-        reportedModelProviderIDs,
-      )
-
-      log("[connected-providers-cache] Extracted models from provider list", {
+      log("[connected-providers-cache] Carried forward provider models", {
         providerCount: Object.keys(mergedModelsByProvider).length,
         totalModels: Object.values(mergedModelsByProvider).reduce((sum, ids) => sum + ids.length, 0),
       })
